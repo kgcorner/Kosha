@@ -89,6 +89,16 @@ test("rejects a file without scheme/rank columns", () => {
   assert.throws(() => parseRankingText("a,b\n1,2"), /needs "scheme" and "rank" columns/);
 });
 
+test("nameScore ignores the shared fund-house prefix", async () => {
+  const { nameScore } = await import("../src/services/crisilRatingService.js");
+  const tokens = (name) => nameTokens(name);
+  assert.equal(nameScore(tokens("Aditya Birla Sun Life Multi Cap Fund"), tokens("Aditya Birla Sun Life Conglomerate Fund")), 0);
+  assert.ok(nameScore(tokens("Aditya Birla Sun Life Small Cap Fund"), tokens("Aditya Birla Sun Life Midcap Fund")) < 0.85);
+  assert.equal(nameScore(tokens("HSBC Midcap Fund"), tokens("HSBC Mid Cap Fund")), 1);
+  assert.equal(nameScore(tokens("Axis Small Cap Fund"), tokens("Axis Small Cap Index Fund")), 0);
+  assert.equal(nameScore(tokens("JM ELSS Tax Saver Fund"), tokens("JM ELSS - Tax Saver Fund")), 1);
+});
+
 test("matchFunds: same fund house only, preferred plan, threshold", () => {
   const funds = [
     { id: 1, name: "Nippon India Small Cap Fund", category: "Small Cap" },
@@ -108,6 +118,15 @@ test("matchFunds: same fund house only, preferred plan, threshold", () => {
   assert.deepEqual(matches.map((match) => [match.fund_id, match.rank]), [[1, 2]]);
   assert.equal(matches[0].match_method, "auto");
   assert.equal(matches[0].match_score, 1);
+});
+
+test("matchFunds falls back to the other plan when the preferred one is missing", () => {
+  const funds = [{ id: 1, name: "Axis Value Fund", category: "Value" }];
+  const regularOnly = [{ scheme: "Axis Value Fund", rank: 2, plan: "regular" }];
+  assert.deepEqual(matchFunds(funds, regularOnly, { plan: "direct" }).map((match) => match.rank), [2]);
+  const both = [...regularOnly, { scheme: "Axis Value Fund", rank: 1, plan: "direct" }];
+  assert.deepEqual(matchFunds(funds, both, { plan: "direct" }).map((match) => match.rank), [1]);
+  assert.deepEqual(matchFunds(funds, both, { plan: "regular" }).map((match) => match.rank), [2]);
 });
 
 test("service imports, maps, applies overrides and reports gaps", () => {

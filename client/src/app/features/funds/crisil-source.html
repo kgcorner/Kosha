@@ -1,0 +1,115 @@
+@if (report(); as report) {
+  <section class="crisil card" aria-label="CRISIL ranks source">
+    <div class="crisil__row">
+      <p class="crisil__status">
+        <strong>CRISIL ranks</strong>
+        @if (report.rankings > 0) {
+          · {{ report.rankings }} ranking(s)
+          @if (latestRankDate(); as date) {
+            as of {{ date }}
+          }
+          · {{ report.matched }} of {{ report.funds }} fund(s) matched
+        } @else {
+          · not loaded yet
+        }
+        @if (source()?.last_success_at; as at) {
+          <span class="text-muted"> · last fetched {{ timestamp(at) }}</span>
+        }
+        @if (source()?.last_upload_at; as at) {
+          <span class="text-muted"> · last uploaded {{ timestamp(at) }}</span>
+        }
+      </p>
+      <button
+        type="button"
+        class="btn btn--ghost"
+        [disabled]="busy() !== null"
+        (click)="fetchNow()"
+      >
+        {{ busy() === 'fetch' ? 'Fetching…' : 'Fetch now' }}
+      </button>
+    </div>
+
+    @if (needsAttention()) {
+      <div class="crisil__alert" role="alert">
+        <p class="crisil__alert-title">
+          @switch (source()?.error_kind) {
+            @case ('format_changed') {
+              CRISIL's ranking URL no longer returns the expected data
+            }
+            @case ('blocked') {
+              CRISIL refused Kosha's request to the ranking URL
+            }
+            @default {
+              CRISIL's ranking URL has changed
+            }
+          }
+        </p>
+        <p class="crisil__alert-text">
+          {{ source()?.error }}.
+          @if (report.rankings > 0) {
+            The ranks shown are from the last successful fetch.
+          }
+        </p>
+        <p class="crisil__alert-text">
+          To fix it, open
+          <a [href]="rankingPage" target="_blank" rel="noopener noreferrer">CRISIL's ranking page</a>,
+          open the browser's developer tools (Network tab), and find the request ending in
+          <code>mf_rating.mfRating.json</code>. Paste its URL below. Kosha saves it only if it returns
+          the same JSON format (<code>{{ '{' }} "docs": [...], "numFound": n {{ '}' }}</code>).
+        </p>
+      </div>
+    } @else if (source()?.state === 'error') {
+      <p class="crisil__note">
+        Last fetch failed ({{ source()?.error }}). This is usually temporary; Kosha retries on its
+        schedule.
+      </p>
+    }
+
+    <details class="crisil__fix" [open]="needsAttention()">
+      <summary>Change the CRISIL URL or upload the JSON</summary>
+
+      <form class="crisil__form" (submit)="$event.preventDefault(); saveUrl()">
+        <label class="crisil__field">
+          <span class="crisil__label">New ranking URL</span>
+          <input
+            type="url"
+            class="crisil__input"
+            placeholder="https://intelligence.crisil.com/…/mf_rating.mfRating.json?…"
+            [value]="newUrl()"
+            (input)="newUrl.set($any($event.target).value)"
+          />
+        </label>
+        <button type="submit" class="btn btn--primary" [disabled]="busy() !== null">
+          {{ busy() === 'url' ? 'Testing…' : 'Test and save' }}
+        </button>
+      </form>
+      <p class="crisil__hint text-muted">
+        In use: <code class="crisil__url">{{ source()?.url }}</code>
+        @if (!source()?.url_is_default) {
+          (replaces the default)
+        }
+      </p>
+
+      <label class="crisil__field">
+        <span class="crisil__label">Or upload the JSON saved from that URL</span>
+        <input
+          #file
+          type="file"
+          accept="application/json,.json"
+          [disabled]="busy() !== null"
+          (change)="upload(file)"
+        />
+      </label>
+    </details>
+
+    @if (message(); as message) {
+      <p
+        class="crisil__message"
+        [class.crisil__message--error]="message.kind === 'error'"
+        [attr.role]="message.kind === 'error' ? 'alert' : 'status'"
+      >
+        {{ message.text }}
+      </p>
+    }
+  </section>
+}

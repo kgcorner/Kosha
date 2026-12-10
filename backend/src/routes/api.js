@@ -146,6 +146,37 @@ export function createApiRouter({ repositories, scrapeJob, dryRunService, fundam
     }
   });
 
+  // Fetch rankings from CRISIL's JSON endpoint now. Body `{ "url": "…" }` tries
+  // a new endpoint URL; it is saved only if it returns the expected format.
+  // A failed fetch keeps the stored rankings and answers 502 with `kind`
+  // (url_changed | blocked | format_changed | unavailable).
+  router.post("/ratings/crisil/fetch", async (request, response, next) => {
+    if (!ratingService) {
+      return response.status(503).json({ error: "Ratings are not configured" });
+    }
+    try {
+      response.json(await ratingService.fetchAndImport({ url: request.body?.url }));
+    } catch (error) {
+      if (error.name === "CrisilFetchError") {
+        return response.status(502).json({ error: error.message, kind: error.kind, http_status: error.status });
+      }
+      next(error);
+    }
+  });
+
+  // Fallback when the endpoint is unavailable: upload the endpoint's JSON
+  // (same format: { "docs": [...], "numFound": n }) saved from the browser.
+  router.post("/ratings/crisil/import", (request, response, next) => {
+    if (!ratingService) {
+      return response.status(503).json({ error: "Ratings are not configured" });
+    }
+    try {
+      response.json(ratingService.importPayload(request.body));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Distinct fund categories, used by the leaderboard's category filter.
   router.get("/categories", (_request, response, next) => {
     try {

@@ -159,6 +159,14 @@ CREATE TABLE IF NOT EXISTS crisil_rankings (
   imported_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Small key/value store for app state (JSON values), e.g. the outcome of the
+-- last CRISIL fetch so the UI can say when CRISIL's URL changed.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
 -- A tracked fund's rating from an agency, mapped from that agency's rows.
 CREATE TABLE IF NOT EXISTS fund_ratings (
   fund_id INTEGER NOT NULL,

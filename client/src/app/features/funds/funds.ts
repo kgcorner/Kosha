@@ -6,6 +6,7 @@ import { DataRefreshService } from '../../core/data-refresh';
 import { formatTimestamp, parseBackendTimestamp } from '../../core/format-timestamp';
 import { Fund } from '../../core/models/fund';
 import { LoadState } from '../../core/models/load-state';
+import { CrisilSource } from './crisil-source';
 
 /** A fund is "stale" when it has never been scraped or is older than the daily cron window. */
 export const STALE_AFTER_MS = 26 * 60 * 60 * 1000;
@@ -14,7 +15,7 @@ type FundSort = 'name' | 'last_scraped' | 'crisil_rank';
 
 @Component({
   selector: 'app-funds',
-  imports: [RouterLink],
+  imports: [RouterLink, CrisilSource],
   templateUrl: './funds.html',
   styleUrl: './funds.scss',
 })

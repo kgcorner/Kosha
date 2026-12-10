@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { CategoryChanges } from './models/category-changes';
+import { CrisilPayload, CrisilReport } from './models/crisil';
 import { Fund } from './models/fund';
 import { LeaderboardRow } from './models/leaderboard-row';
 import { ScrapeJob } from './models/scrape-job';
@@ -84,6 +85,24 @@ export class ApiService {
 
   getFunds(): Observable<Fund[]> {
     return this.http.get<Fund[]>(`${this.basePath}/funds`);
+  }
+
+  /** CRISIL rank coverage plus the state of CRISIL's ranking endpoint. */
+  getCrisilReport(): Observable<CrisilReport> {
+    return this.http.get<CrisilReport>(`${this.basePath}/ratings/crisil`);
+  }
+
+  /**
+   * Fetch ranks from CRISIL now. With `url`, try a new endpoint URL; the
+   * backend saves it only if it returns the expected JSON format.
+   */
+  fetchCrisil(url?: string): Observable<CrisilReport> {
+    return this.http.post<CrisilReport>(`${this.basePath}/ratings/crisil/fetch`, url ? { url } : {});
+  }
+
+  /** Fallback: upload the endpoint's JSON (`{ docs: [...] }`) saved from the browser. */
+  importCrisil(payload: CrisilPayload): Observable<CrisilReport> {
+    return this.http.post<CrisilReport>(`${this.basePath}/ratings/crisil/import`, payload);
   }
 
   /** Distinct fund categories, ordered — drives the leaderboard's category filter. */

@@ -75,6 +75,23 @@ if (appConfig.scrape_cron) {
   });
 }
 
+// CRISIL ranks change quarterly; a weekly fetch is cheap (a few requests) and
+// records whether the endpoint URL still works, which the Funds page shows.
+const crisilCron = ratingService.options.fetch_cron;
+if (crisilCron) {
+  if (!cron.validate(crisilCron)) {
+    throw new Error(`Invalid ratings.crisil.fetch_cron expression: ${crisilCron}`);
+  }
+  cron.schedule(crisilCron, async () => {
+    try {
+      const result = await ratingService.fetchAndImport();
+      console.log(`[crisil] fetched ${result.imported} ranking(s); matched ${result.matched}/${result.funds} fund(s)`);
+    } catch (error) {
+      console.warn(`[crisil] scheduled fetch failed (${error.kind ?? "error"}): ${error.message}`);
+    }
+  });
+}
+
 function shutdown() {
   server.close(() => {
     db.close();

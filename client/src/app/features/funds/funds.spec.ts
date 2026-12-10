@@ -39,6 +39,8 @@ describe('Funds', () => {
 
   afterEach(() => {
     try {
+      // The CRISIL source panel loads its own status; covered in crisil-source.spec.ts.
+      http.match('/api/ratings/crisil');
       http.verify();
     } finally {
       localStorage.clear();

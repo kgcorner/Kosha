@@ -2,8 +2,9 @@
 //
 //   npm run crisil:import -- <file> [<file> ...] [--plan direct|regular] [--date 2026-09-30] [--category "Small Cap"]
 //   npm run crisil:import -- --rematch          (re-map using rankings already stored)
+//   npm run crisil:fetch [-- --url <new endpoint URL>]   (fetch from CRISIL's JSON endpoint)
 //
-// Files: CSV/TSV with a header (e.g. the table copied from CRISIL's ranking page
+// Files: CRISIL's own JSON ({ "docs": [...] }, as the endpoint returns it), CSV/TSV with a header (e.g. the table copied from CRISIL's ranking page
 // and saved as .tsv/.csv: SCHEME, Rank, Date), or JSON rows. All files given
 // together replace the stored rankings. --plan/--date/--category fill rows
 // that lack those columns.
@@ -17,17 +18,21 @@ const args = process.argv.slice(2);
 const files = [];
 const defaults = {};
 let rematchOnly = false;
+let fetchMode = false;
+let fetchUrl;
 for (let index = 0; index < args.length; index += 1) {
   const arg = args[index];
   if (arg === "--rematch") rematchOnly = true;
+  else if (arg === "--fetch") fetchMode = true;
+  else if (arg === "--url") fetchUrl = args[++index];
   else if (arg === "--plan") defaults.plan = args[++index];
   else if (arg === "--date") defaults.rank_date = args[++index];
   else if (arg === "--category") defaults.category = args[++index];
   else if (arg.startsWith("--")) fail(`Unknown option ${arg}`);
   else files.push(arg);
 }
-if (!rematchOnly && files.length === 0) {
-  fail("Usage: npm run crisil:import -- <file> [<file> ...] [--plan direct] [--date YYYY-MM-DD] [--category NAME] | --rematch");
+if (!rematchOnly && !fetchMode && files.length === 0) {
+  fail("Usage: npm run crisil:import -- <file> [<file> ...] [--plan direct] [--date YYYY-MM-DD] [--category NAME] | --rematch | --fetch [--url URL]");
 }
 
 const { app } = loadConfig();
@@ -38,7 +43,21 @@ try {
     configuration: app.ratings?.crisil,
     backendRoot: app.backend_root
   });
-  const result = rematchOnly ? service.rematch() : service.importFiles(files, defaults);
+  let result;
+  if (fetchMode) {
+    try {
+      result = await service.fetchAndImport({ url: fetchUrl });
+    } catch (error) {
+      if (error.name !== "CrisilFetchError") throw error;
+      fail(`CRISIL fetch failed (${error.kind}): ${error.message}\n` +
+        (error.kind === "unavailable"
+          ? "Try again later, or import a saved JSON file."
+          : "The endpoint URL may have changed: pass the new one with --url, or import a saved JSON file."));
+    }
+    console.log(`Fetched from ${result.source.url}`);
+  } else {
+    result = rematchOnly ? service.rematch() : service.importFiles(files, defaults);
+  }
 
   if (!rematchOnly) {
     console.log(`Imported ${result.imported} CRISIL ranking row(s)`);

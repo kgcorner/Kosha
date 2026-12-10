@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { CrisilFetchError, checkCrisilUrl, fetchCrisilRankings, validateCrisilPayload } from "./crisilFetcher.js";
 
 /**
  * CRISIL Mutual Fund Ranking (CMFR) for tracked funds.
@@ -13,6 +14,10 @@ import path from "node:path";
  *      manual override first, then fuzzy name match (same fund house required,
  *      preferred plan, soft category check) above `min_score`.
  *
+ * `fetchAndImport()` pulls the same data from CRISIL's ranking JSON endpoint
+ * (`url`), with the file import as the fallback when the endpoint moves. The
+ * outcome of the last fetch is stored so the UI can say when the URL changed.
+ *
  * Rankings are quarterly and backward-looking; treat them as a filter, not a
  * signal. CRISIL's terms are unclear on redistribution, so the imported data
  * stays in the local database and is never committed.
@@ -20,18 +25,26 @@ import path from "node:path";
 export const CRISIL_DEFAULTS = Object.freeze({
   plan: "direct",
   min_score: 0.85,
-  overrides_path: "./config/crisil.overrides.json"
+  overrides_path: "./config/crisil.overrides.json",
+  url: "https://intelligence.crisil.com/content/intelligence/en/homepage/what-we-do/research/investment-research-product/mutual-fund-research/mutual-fund-ranking/_jcr_content/content_par/columncontrol_128464/col-100-1-wp/box/col-100-1/tabs_copy/1/mf_rating.mfRating.json",
+  fetch_cron: "30 7 * * 1",
+  inv_type: "Equity",
+  timeout_ms: 20000
 });
 
 export const AGENCY = "crisil";
+const STATUS_KEY = "crisil.fetch";
 
+// Lower-cased column/field names. The first entries of each list are the
+// field names in CRISIL's own JSON (displayName is the scheme name without
+// the plan/option suffix, the best key for matching).
 const HEADER_ALIASES = {
-  scheme: ["scheme", "scheme name", "scheme_name", "fund", "fund name", "fund_name", "name"],
-  rank: ["rank", "crisil rank", "crisil fund rank", "crisil_rank", "cmfr", "fund rank"],
-  rank_date: ["date", "rank date", "rank_date", "ranking date", "ranking_date", "as of", "as_of", "quarter"],
-  category: ["category", "scheme category", "fund category"],
-  fund_house: ["fund house", "fund_house", "amc", "amc name"],
-  plan: ["plan", "plan type", "plan_type"]
+  scheme: ["displayname", "schemename", "scheme", "scheme name", "scheme_name", "fund", "fund name", "fund_name", "name"],
+  rank: ["crisilcprranking", "rank", "crisil rank", "crisil fund rank", "crisil_rank", "cmfr", "fund rank"],
+  rank_date: ["cprdate", "date", "rank date", "rank_date", "ranking date", "ranking_date", "as of", "as_of", "quarter"],
+  category: ["categoryname", "cprcategoryname", "category", "scheme category", "fund category"],
+  fund_house: ["fundname", "fund house", "fund_house", "amc", "amc name"],
+  plan: ["planname", "plan", "plan type", "plan_type"]
 };
 
 // Words that describe the share class, not the scheme; dropped before matching.
@@ -41,11 +54,118 @@ const NOISE_WORDS = new Set([
 ]);
 
 export class CrisilRatingService {
-  constructor({ repositories, configuration = {}, backendRoot = process.cwd(), log = console }) {
+  constructor({ repositories, configuration = {}, backendRoot = process.cwd(), log = console, fetchImpl = globalThis.fetch }) {
     this.repositories = repositories;
     this.options = { ...CRISIL_DEFAULTS, ...configuration };
     this.backendRoot = backendRoot;
     this.log = log;
+    this.fetchImpl = fetchImpl;
+    this.fetching = null;
+  }
+
+  /**
+   * Fetch from CRISIL's endpoint and replace the stored rankings.
+   * With `url`, that URL is tried instead; it is saved (and used from then on)
+   * only if it returns data in the expected format. Without it, the saved URL
+   * (or the configured default) is used and the outcome is recorded, so the UI
+   * can warn when the URL has changed. Stored rankings are kept on failure.
+   */
+  async fetchAndImport({ url } = {}) {
+    if (this.fetching) {
+      throw new Error("A CRISIL fetch is already running");
+    }
+    this.fetching = this.#fetchAndImport(url).finally(() => {
+      this.fetching = null;
+    });
+    return this.fetching;
+  }
+
+  async #fetchAndImport(candidateUrl) {
+    const status = this.fetchStatus();
+    const trying = candidateUrl !== undefined && candidateUrl !== null && candidateUrl !== "";
+    const url = trying ? checkCrisilUrl(candidateUrl) : status.url;
+    const attemptedAt = new Date().toISOString();
+
+    let result;
+    try {
+      result = await fetchCrisilRankings({
+        url,
+        plan: this.options.plan,
+        invType: this.options.inv_type,
+        timeoutMs: this.options.timeout_ms,
+        fetchImpl: this.fetchImpl
+      });
+    } catch (error) {
+      if (!(error instanceof CrisilFetchError)) throw error;
+      // A rejected candidate URL doesn't change the status of the saved one.
+      if (!trying) {
+        this.saveStatus({
+          ...status.stored,
+          last_attempt_at: attemptedAt,
+          state: "error",
+          error_kind: error.kind,
+          error: error.message,
+          http_status: error.status
+        });
+      }
+      throw error;
+    }
+
+    const parsed = parseRankingText(JSON.stringify({ docs: result.docs }));
+    const report = this.store(parsed.rows, parsed.skipped);
+    let urlOverride = status.stored.url_override ?? null;
+    if (trying) urlOverride = url === this.options.url ? null : url;
+    this.saveStatus({
+      ...status.stored,
+      url_override: urlOverride,
+      last_attempt_at: attemptedAt,
+      last_success_at: attemptedAt,
+      state: "ok",
+      error_kind: null,
+      error: null,
+      http_status: null,
+      fetched: result.docs.length
+    });
+    return { ...report, source: this.fetchStatus() };
+  }
+
+  /** Fallback upload: a JSON document in the endpoint's own format. */
+  importPayload(payload) {
+    try {
+      validateCrisilPayload(payload);
+    } catch (error) {
+      throw new Error(`Invalid CRISIL file: ${error.message}`);
+    }
+    const parsed = parseRankingText(JSON.stringify({ docs: payload.docs }));
+    const report = this.store(parsed.rows, parsed.skipped);
+    const stored = this.fetchStatus().stored;
+    this.saveStatus({ ...stored, last_upload_at: new Date().toISOString(), uploaded: parsed.rows.length });
+    return { ...report, source: this.fetchStatus() };
+  }
+
+  /** What the UI needs to know about the endpoint. */
+  fetchStatus() {
+    const stored = this.repositories.settings.get(STATUS_KEY) ?? {};
+    const url = stored.url_override || this.options.url;
+    return {
+      stored,
+      url,
+      default_url: this.options.url,
+      url_is_default: !stored.url_override,
+      state: stored.state ?? "never",
+      error_kind: stored.error_kind ?? null,
+      error: stored.error ?? null,
+      // url_changed / blocked / format_changed need the user: a new URL or an upload.
+      needs_attention: ["url_changed", "blocked", "format_changed"].includes(stored.error_kind) && stored.state === "error",
+      last_attempt_at: stored.last_attempt_at ?? null,
+      last_success_at: stored.last_success_at ?? null,
+      last_upload_at: stored.last_upload_at ?? null,
+      fetch_cron: this.options.fetch_cron || null
+    };
+  }
+
+  saveStatus(value) {
+    this.repositories.settings.set(STATUS_KEY, value);
   }
 
   /** Read and import one or more export files (they replace stored rankings together). */
@@ -92,11 +212,13 @@ export class CrisilRatingService {
     const funds = this.repositories.funds.list();
     const matches = this.repositories.ratings.listFundRatings(AGENCY);
     const rankings = this.repositories.ratings.listCrisilRankings();
+    const { stored: _stored, ...source } = this.fetchStatus();
     return {
       rankings: rankings.length,
       rank_dates: [...new Set(rankings.map((row) => row.rank_date).filter(Boolean))].sort(),
       ...summarise(funds, matches),
-      min_score: this.options.min_score
+      min_score: this.options.min_score,
+      source
     };
   }
 
@@ -180,12 +302,12 @@ export function matchFunds(funds, rankings, { plan = CRISIL_DEFAULTS.plan, min_s
     for (const candidate of candidates) {
       // Fund house is the first word of every scheme name; never cross AMCs.
       if (candidate.house !== fundTokens[0]) continue;
-      if (wantedPlan && candidate.plan && candidate.plan !== wantedPlan) continue;
-      let score = dice(fundTokens, candidate.tokens);
+      let score = nameScore(fundTokens, candidate.tokens);
       if (fundCategory && candidate.categoryTokens && dice(fundCategory, candidate.categoryTokens) < 0.5) {
         score -= 0.1;
       }
-      // On a tie prefer the row whose plan is explicit and matches.
+      // Same scheme in both plans scores the same: prefer the configured plan,
+      // but use the other plan when it's the only row (ranks rarely differ).
       if (!best || score > best.score || (score === best.score && candidate.plan === wantedPlan && best.candidate.plan !== wantedPlan)) {
         best = { candidate, score };
       }
@@ -213,6 +335,20 @@ function toMatch(fund, candidate, score, method) {
     match_score: Math.max(0, Math.min(1, score)),
     match_method: method
   };
+}
+
+/**
+ * Name similarity that ignores the shared leading words (the fund house), so a
+ * long AMC name can't make two different schemes look alike:
+ * "Aditya Birla Sun Life Multi Cap" vs "… Conglomerate" scores 0, not 0.8.
+ */
+export function nameScore(left, right) {
+  let shared = 0;
+  while (shared < left.length && shared < right.length && left[shared] === right[shared]) shared += 1;
+  const restLeft = left.slice(shared);
+  const restRight = right.slice(shared);
+  if (restLeft.length === 0 && restRight.length === 0) return 1;
+  return dice(restLeft, restRight);
 }
 
 /** Sørensen–Dice over unique tokens: 1 for identical sets, 0 for disjoint. */
@@ -281,7 +417,7 @@ export function parseRankingText(text, defaults = {}) {
   let records;
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
     const parsed = JSON.parse(trimmed);
-    records = Array.isArray(parsed) ? parsed : (parsed.rankings ?? parsed.data ?? []);
+    records = Array.isArray(parsed) ? parsed : (parsed.docs ?? parsed.rankings ?? parsed.data ?? []);
     records = records.map((record) => mapRecord(record));
   } else {
     const lines = trimmed.split(/\r?\n/).filter((line) => line.trim());
@@ -327,7 +463,7 @@ function mapRecord(record) {
   );
   const mapped = {};
   for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
-    const alias = aliases.find((name) => lowered[name] !== undefined);
+    const alias = aliases.find((name) => lowered[name] !== undefined && lowered[name] !== null && String(lowered[name]).trim() !== "");
     if (alias) mapped[field] = lowered[alias];
   }
   return mapped;

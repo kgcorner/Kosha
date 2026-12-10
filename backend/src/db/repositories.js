@@ -31,6 +31,23 @@ export function createRepositories(db) {
       },
       markScraped: db.prepare("UPDATE funds SET last_scraped_at = CURRENT_TIMESTAMP WHERE id = ?")
     },
+    settings: {
+      get(key) {
+        const row = db.prepare("SELECT value FROM app_settings WHERE key = ?").get(key);
+        if (!row) return null;
+        try {
+          return JSON.parse(row.value);
+        } catch {
+          return null;
+        }
+      },
+      set(key, value) {
+        db.prepare(`
+          INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+        `).run(key, JSON.stringify(value));
+      }
+    },
     ratings: {
       replaceCrisilRankings: db.transaction((rows) => {
         db.prepare("DELETE FROM crisil_rankings").run();

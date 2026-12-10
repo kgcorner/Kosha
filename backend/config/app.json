@@ -18,7 +18,9 @@
     "crisil": {
       "plan": "direct",
       "min_score": 0.85,
-      "overrides_path": "./config/crisil.overrides.json"
+      "overrides_path": "./config/crisil.overrides.json",
+      "url": "https://intelligence.crisil.com/content/intelligence/en/homepage/what-we-do/research/investment-research-product/mutual-fund-research/mutual-fund-ranking/_jcr_content/content_par/columncontrol_128464/col-100-1-wp/box/col-100-1/tabs_copy/1/mf_rating.mfRating.json",
+      "fetch_cron": "30 7 * * 1"
     }
   },
   "fundamentals": {
