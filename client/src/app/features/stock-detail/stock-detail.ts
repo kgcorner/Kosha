@@ -21,6 +21,7 @@ import {
 import { ColumnChart, ColumnSeries } from '../../shared/charts/column-chart';
 import { LineChart, LineSeries } from '../../shared/charts/line-chart';
 import { DataView } from '../../shared/data-view/data-view';
+import { Pager, firstItemNumber, pageSlice } from '../../shared/pager/pager';
 
 /** Display order and labels for fundamentals sections (unknown ones go last). */
 export const FUNDAMENTALS_SECTIONS: ReadonlyArray<{ key: string; title: string; hint: string }> = [
@@ -55,9 +56,11 @@ const HOLDER_SLOTS: ReadonlyArray<{ row: string; name: string; slot: 1 | 2 | 3 |
  * automatically: the backend calls its provider at most once per stock per
  * day and serves its stored copy otherwise.
  */
+export type StockTab = 'analysis' | 'holdings' | 'categories';
+
 @Component({
   selector: 'app-stock-detail',
-  imports: [RouterLink, DataView, LineChart, ColumnChart],
+  imports: [RouterLink, DataView, LineChart, ColumnChart, Pager],
   templateUrl: './stock-detail.html',
   styleUrl: './stock-detail.scss',
 })
@@ -71,9 +74,42 @@ export class StockDetail {
 
   protected readonly state = signal<LoadState>('idle');
   protected readonly detail = signal<StockDetailModel | null>(null);
-  /** Holding funds shown before "Show all"; popular stocks are held by hundreds. */
-  protected readonly holdingsPreview = 20;
-  protected readonly showAllHoldings = signal(false);
+  /** Section tab: analysis (AI + fundamentals) first, as the most useful view. */
+  protected readonly tab = signal<StockTab>('analysis');
+
+  // Fund holdings: popular stocks are held by hundreds of funds, so the list
+  // is searchable, filterable by category and paged.
+  protected readonly holdingSearch = signal('');
+  protected readonly holdingCategory = signal('all');
+  protected readonly holdingsPage = signal(1);
+  protected readonly holdingsPageSize = signal(25);
+
+  protected readonly holdingCategories = computed(() => {
+    const seen = new Set<string>();
+    for (const holding of this.detail()?.holdings ?? []) {
+      if (holding.category) {
+        seen.add(holding.category);
+      }
+    }
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  });
+
+  protected readonly filteredHoldings = computed(() => {
+    const needle = this.holdingSearch().trim().toLowerCase();
+    const category = this.holdingCategory();
+    return (this.detail()?.holdings ?? []).filter(
+      (holding) =>
+        (category === 'all' || holding.category === category) &&
+        (needle === '' || holding.fund_name.toLowerCase().includes(needle)),
+    );
+  });
+
+  protected readonly pagedHoldings = computed(() =>
+    pageSlice(this.filteredHoldings(), this.holdingsPage(), this.holdingsPageSize()),
+  );
+  protected readonly holdingsFirst = computed(() =>
+    firstItemNumber(this.holdingsPage(), this.holdingsPageSize()),
+  );
   protected readonly error = signal<string | null>(null);
 
   protected readonly fundamentalsState = signal<LoadState>('idle');
@@ -229,6 +265,10 @@ export class StockDetail {
     this.analysisState.set('idle');
     this.analysisError.set(null);
     this.held.set(id === null ? false : readHeld(id));
+    this.tab.set('analysis');
+    this.holdingSearch.set('');
+    this.holdingCategory.set('all');
+    this.holdingsPage.set(1);
     if (id === null) {
       this.detail.set(null);
       this.error.set(`“${this.stockId()}” is not a valid stock id.`);
@@ -351,14 +391,18 @@ export class StockDetail {
     return detail.fund_signal.categories.reduce((sum, c) => sum + (c.funds_in_category ?? 0), 0);
   }
 
-  protected visibleHoldings(detail: StockDetailModel): StockDetailModel['holdings'] {
-    return this.showAllHoldings()
-      ? detail.holdings
-      : detail.holdings.slice(0, this.holdingsPreview);
+  protected setTab(tab: StockTab): void {
+    this.tab.set(tab);
   }
 
-  protected toggleAllHoldings(): void {
-    this.showAllHoldings.update((value) => !value);
+  protected onHoldingSearch(value: string): void {
+    this.holdingSearch.set(value);
+    this.holdingsPage.set(1);
+  }
+
+  protected onHoldingCategory(value: string): void {
+    this.holdingCategory.set(value);
+    this.holdingsPage.set(1);
   }
 
   protected coverage(fundsHolding: number, fundsInCategory: number): number {

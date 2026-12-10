@@ -21,6 +21,8 @@ Kosha ranks Indian stocks by how many actively managed mutual funds hold them (c
   - `src/app/core/` — `api.ts` (HTTP client, all endpoints), models in `core/models/`, `sell-signals.ts` (followed categories in localStorage key `kosha.followedCategories`), `job-monitor.ts`, `data-refresh.ts`, `categories.ts`, `excluded-names.ts`, formatters.
   - `src/app/shared/` — `data-view`, `charts` (column and line).
   - Theme: tokens and shared classes (`.page-head`, `.toolbar`, `.field`, `.chip`, `.status`, `.meter`, `.badge`, `.data-table`) live in `src/styles.scss`. Navy text, indigo for interactive elements, and **treasury gold reserved for consensus** (meters, top-3 ranks); green/red only mean buy/sell. Font: Hanken Grotesk via `@fontsource-variable/hanken-grotesk` (bundled, no CDN). Labels are sentence case, not all caps.
+  - Lists: every long list uses `shared/pager` (`app-pager` + `pageSlice`/`firstItemNumber`) with a "#" row-number column (`.row-num`) and a "Showing x–y of n" count; filters reset the page to 1. In-page tabs use the global `.tabs`/`.tab` classes.
+  - Stock page opens on the Analysis tab (AI verdict + fundamentals); Fund holdings and Categories are tabs. Sell signals show one category at a time; every category is loaded (followed or not) so it can be re-followed, and totals/leaderboard badges count followed categories only (`SellSignalsService.followedResults`).
 
 ## Data model (SQLite)
 

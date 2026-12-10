@@ -136,7 +136,13 @@ describe('Funds', () => {
 
   it('shows the CRISIL rank with its date, and a dash when unranked', () => {
     const fixture = createWithFunds([
-      fund({ id: 1, name: 'Axis Bluechip Fund', crisil_rank: 2, crisil_rank_date: '2026-09-30', crisil_match: 'auto' }),
+      fund({
+        id: 1,
+        name: 'Axis Bluechip Fund',
+        crisil_rank: 2,
+        crisil_rank_date: '2026-09-30',
+        crisil_match: 'auto',
+      }),
       fund({ id: 2, name: 'HDFC Flexi Cap Fund' }),
     ]);
 
@@ -145,7 +151,9 @@ describe('Funds', () => {
     expect(badge.textContent?.trim()).toBe('2');
     expect(badge.getAttribute('title')).toContain('2026-09-30');
     expect(rows[1].textContent).toContain('—');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('CRISIL rank (1 = best) for 1 of 2');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'CRISIL rank (1 = best) for 1 of 2',
+    );
   });
 
   it('sorts by CRISIL rank with unranked funds last', () => {
@@ -159,7 +167,7 @@ describe('Funds', () => {
       button.textContent?.includes('CRISIL rank'),
     ) as HTMLButtonElement;
     const names = () =>
-      [...host.querySelectorAll('tbody tr td:first-child')].map((cell) => cell.textContent?.trim());
+      [...host.querySelectorAll('tbody tr td.fund-name')].map((cell) => cell.textContent?.trim());
 
     sortButton.click();
     fixture.detectChanges();
@@ -168,5 +176,86 @@ describe('Funds', () => {
     sortButton.click();
     fixture.detectChanges();
     expect(names()).toEqual(['B Fund', 'C Fund', 'A Fund']);
+  });
+
+  function select(
+    host: HTMLElement,
+    label: string,
+    value: string,
+    fixture: { detectChanges(): void },
+  ) {
+    const field = [...host.querySelectorAll('label.field')].find((el) =>
+      el.querySelector('.field__label')?.textContent?.includes(label),
+    );
+    const control = field?.querySelector('select, input') as HTMLSelectElement | HTMLInputElement;
+    control.value = value;
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
+    fixture.detectChanges();
+  }
+
+  const names = (host: HTMLElement) =>
+    [...host.querySelectorAll('tbody tr td.fund-name')].map((cell) => cell.textContent?.trim());
+
+  it('pages long lists with numbered rows and a count', () => {
+    const many = Array.from({ length: 30 }, (_, index) =>
+      fund({ id: index + 1, name: `Fund ${String(index + 1).padStart(2, '0')}` }),
+    );
+    const fixture = createWithFunds(many);
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(host.querySelectorAll('tbody tr').length).toBe(25);
+    expect(host.textContent).toContain('Showing 1–25 of 30 funds');
+
+    (host.querySelector('button[aria-label="Next page"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const firstRow = host.querySelector('tbody tr') as HTMLElement;
+    expect(firstRow.querySelector('.row-num')?.textContent?.trim()).toBe('26');
+    expect(names(host)[0]).toBe('Fund 26');
+    expect(host.textContent).toContain('Showing 26–30 of 30 funds');
+  });
+
+  it('filters by name, CRISIL rank and status, and clears the filters', () => {
+    const fixture = createWithFunds([
+      fund({
+        id: 1,
+        name: 'Axis Small Cap Fund',
+        crisil_rank: 1,
+        crisil_rank_date: '2026-09-30',
+        crisil_match: 'auto',
+      }),
+      fund({
+        id: 2,
+        name: 'HDFC Small Cap Fund',
+        crisil_rank: 4,
+        crisil_rank_date: '2026-09-30',
+        crisil_match: 'auto',
+      }),
+      fund({ id: 3, name: 'Quant Thematic Fund', last_scraped_at: null }),
+    ]);
+    const host = fixture.nativeElement as HTMLElement;
+
+    select(host, 'Search', 'small', fixture);
+    expect(names(host)).toEqual(['Axis Small Cap Fund', 'HDFC Small Cap Fund']);
+
+    select(host, 'CRISIL rank', '4', fixture);
+    expect(names(host)).toEqual(['HDFC Small Cap Fund']);
+
+    (
+      [...host.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Clear filters'),
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    expect(names(host).length).toBe(3);
+
+    select(host, 'CRISIL rank', 'unranked', fixture);
+    expect(names(host)).toEqual(['Quant Thematic Fund']);
+
+    select(host, 'CRISIL rank', 'any', fixture);
+    select(host, 'Status', 'stale', fixture);
+    expect(names(host)).toContain('Quant Thematic Fund');
+
+    select(host, 'Search', 'nothing like this', fixture);
+    expect(host.textContent).toContain('No funds match these filters');
   });
 });

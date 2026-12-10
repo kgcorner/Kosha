@@ -77,10 +77,10 @@ describe('Jobs', () => {
     expect(text).toContain('completed');
   });
 
-  it('requests the 20-job history limit', () => {
+  it('requests the 100-job history limit', () => {
     create();
     const request = http.expectOne((req) => req.url === '/api/jobs');
-    expect(request.request.params.get('limit')).toBe('20');
+    expect(request.request.params.get('limit')).toBe('100');
     request.flush([]);
   });
 

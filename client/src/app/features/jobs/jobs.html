@@ -175,7 +175,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (item of history(); track item.id) {
+          @for (item of pagedHistory(); track item.id) {
             <tr>
               <td class="num">{{ item.id }}</td>
               <td>
@@ -191,11 +191,18 @@
               <td>{{ stageLabelFor(item.stage) }}</td>
               <td class="text-muted">{{ timestamp(item.created_at) }}</td>
               <td class="text-muted">{{ timestamp(item.finished_at) }}</td>
-              <td class="text-muted">{{ item.error ?? '—' }}</td>
+              <td class="text-muted job-error">{{ item.error ?? '—' }}</td>
             </tr>
           }
         </tbody>
       </table>
     </div>
+    <app-pager
+      [total]="history().length"
+      noun="jobs"
+      [pageSizes]="[10, 25, 50]"
+      [(page)]="historyPage"
+      [(pageSize)]="historyPageSize"
+    />
   }
 }

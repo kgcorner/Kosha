@@ -81,453 +81,563 @@
         </div>
       </section>
 
-      @if (d.fund_signal.categories.length > 0) {
-        <section class="card section">
-          <h2 class="section__title">Category coverage</h2>
-          <p class="section__hint">How many of each category's tracked funds hold this stock.</p>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Category</th>
-                  <th scope="col" class="num">Funds holding</th>
-                  <th scope="col">Coverage</th>
-                  <th scope="col" class="num">Avg weight</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (c of d.fund_signal.categories; track c.category) {
-                  <tr>
-                    <td>{{ c.category }}</td>
-                    <td class="num">{{ c.funds_holding }} / {{ c.funds_in_category }}</td>
-                    <td>
-                      <div
-                        class="bar"
-                        role="img"
-                        [attr.aria-label]="
-                          coverage(c.funds_holding, c.funds_in_category) + '% of funds'
-                        "
-                      >
-                        <span
-                          class="bar__fill"
-                          [style.width.%]="coverage(c.funds_holding, c.funds_in_category)"
-                        ></span>
-                      </div>
-                      <span class="bar__label"
-                        >{{ coverage(c.funds_holding, c.funds_in_category) }}%</span
-                      >
-                    </td>
-                    <td class="num">{{ percent(c.weight_avg) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-      }
+      <div class="tabs" role="tablist" aria-label="Stock sections">
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id="tab-analysis"
+          aria-controls="panel-analysis"
+          [attr.aria-selected]="tab() === 'analysis'"
+          (click)="setTab('analysis')"
+        >
+          Analysis
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id="tab-holdings"
+          aria-controls="panel-holdings"
+          [attr.aria-selected]="tab() === 'holdings'"
+          (click)="setTab('holdings')"
+        >
+          Fund holdings <span class="tab__count num">{{ d.holdings.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id="tab-categories"
+          aria-controls="panel-categories"
+          [attr.aria-selected]="tab() === 'categories'"
+          (click)="setTab('categories')"
+        >
+          Categories <span class="tab__count num">{{ d.fund_signal.categories.length }}</span>
+        </button>
+      </div>
 
-      @if (d.recent_changes.length > 0) {
-        <section class="card section">
-          <h2 class="section__title">Recent category changes</h2>
-          <ul class="changes">
-            @for (change of d.recent_changes; track change.run_id + change.category) {
-              <li>
-                <span
-                  class="badge"
-                  [class.badge--sell]="change.change_type === 'removed'"
-                  [class.badge--buy]="change.change_type === 'added'"
-                >
-                  {{ change.change_type === 'removed' ? 'Removed from' : 'Added to' }}
-                </span>
-                <span class="changes__category">{{ change.category }}</span>
-                <span class="text-muted">{{ timestamp(change.run_at) }}</span>
-              </li>
-            }
-          </ul>
-        </section>
-      }
-
-      <section class="card section">
-        <h2 class="section__title">Funds holding this stock ({{ d.holdings.length }})</h2>
-        @if (d.holdings.length === 0) {
-          <p class="text-muted">No tracked fund holds this stock in the latest scrape.</p>
-        } @else {
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Fund</th>
-                  <th scope="col">Category</th>
-                  <th scope="col" class="num">Weight (% NAV)</th>
-                  <th scope="col" class="num">Shares</th>
-                  <th scope="col" class="num">Value (₹ Cr)</th>
-                  <th scope="col">As of</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (h of visibleHoldings(d); track h.fund_id) {
-                  <tr>
-                    <td class="holding-fund">{{ h.fund_name }}</td>
-                    <td>
-                      @if (h.category) {
-                        <span class="chip">{{ h.category }}</span>
-                      } @else {
-                        <span class="text-muted">—</span>
+      @switch (tab()) {
+        @case ('holdings') {
+          <div role="tabpanel" id="panel-holdings" aria-labelledby="tab-holdings">
+            <section class="card section">
+              <div class="section__head">
+                <div>
+                  <h2 class="section__title">Funds holding this stock</h2>
+                  <p class="section__hint">
+                    Each fund's latest disclosed position. Disclosures lag about two weeks after
+                    month-end.
+                  </p>
+                </div>
+              </div>
+              @if (d.holdings.length === 0) {
+                <p class="text-muted">No tracked fund holds this stock in the latest scrape.</p>
+              } @else {
+                <div class="toolbar holdings-toolbar">
+                  <label class="field field--grow">
+                    <span class="field__label">Search</span>
+                    <input
+                      type="search"
+                      class="field__input"
+                      placeholder="Fund name"
+                      [value]="holdingSearch()"
+                      (input)="onHoldingSearch($any($event.target).value)"
+                    />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Category</span>
+                    <select
+                      class="field__input"
+                      [value]="holdingCategory()"
+                      (change)="onHoldingCategory($any($event.target).value)"
+                    >
+                      <option value="all">All categories</option>
+                      @for (category of holdingCategories(); track category) {
+                        <option [value]="category">{{ category }}</option>
                       }
-                    </td>
-                    <td class="num">{{ percent(h.weight_percentage) }}</td>
-                    <td class="num">{{ number(h.quantity, 0) }}</td>
-                    <td class="num">{{ number(h.market_value_cr) }}</td>
-                    <td class="text-muted">{{ h.as_of ?? '—' }}</td>
-                  </tr>
+                    </select>
+                  </label>
+                </div>
+
+                @if (filteredHoldings().length === 0) {
+                  <p class="text-muted">No holding fund matches these filters.</p>
+                } @else {
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <caption class="visually-hidden">
+                        Funds holding
+                        {{
+                          d.stock.name
+                        }}
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" class="num row-num">#</th>
+                          <th scope="col">Fund</th>
+                          <th scope="col">Category</th>
+                          <th scope="col" class="num">Weight (% NAV)</th>
+                          <th scope="col" class="num">Shares</th>
+                          <th scope="col" class="num">Value (₹ Cr)</th>
+                          <th scope="col">As of</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (h of pagedHoldings(); track h.fund_id; let i = $index) {
+                          <tr>
+                            <td class="num row-num">{{ holdingsFirst() + i }}</td>
+                            <td class="holding-fund">{{ h.fund_name }}</td>
+                            <td>
+                              @if (h.category) {
+                                <span class="chip">{{ h.category }}</span>
+                              } @else {
+                                <span class="text-muted">—</span>
+                              }
+                            </td>
+                            <td class="num">{{ percent(h.weight_percentage) }}</td>
+                            <td class="num">{{ number(h.quantity, 0) }}</td>
+                            <td class="num">{{ number(h.market_value_cr) }}</td>
+                            <td class="text-muted">{{ h.as_of ?? '—' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  <app-pager
+                    [total]="filteredHoldings().length"
+                    noun="funds"
+                    [(page)]="holdingsPage"
+                    [(pageSize)]="holdingsPageSize"
+                  />
                 }
-              </tbody>
-            </table>
-          </div>
-          @if (d.holdings.length > holdingsPreview) {
-            <button type="button" class="btn btn--ghost show-all" (click)="toggleAllHoldings()">
-              {{
-                showAllHoldings()
-                  ? 'Show the top ' + holdingsPreview + ' only'
-                  : 'Show all ' + d.holdings.length + ' funds'
-              }}
-            </button>
-          }
-        }
-      </section>
-
-      <section class="card section ai" aria-live="polite">
-        <div class="ai__head">
-          <div>
-            <h2 class="section__title">AI analysis</h2>
-            <p class="section__hint">
-              An LLM weighs the fund-manager consensus above together with this stock's fundamentals
-              (fetched if needed, at most once a day) and gives a verdict with reasons.
-            </p>
-          </div>
-          <label class="held-toggle">
-            <input
-              type="checkbox"
-              [checked]="held()"
-              (change)="setHeld($any($event.target).checked)"
-            />
-            I already hold this stock
-          </label>
-        </div>
-
-        <div class="ai__actions">
-          <button
-            type="button"
-            class="btn btn--primary"
-            [disabled]="analysisState() === 'loading'"
-            (click)="runAnalysis()"
-          >
-            @if (analysisState() === 'loading') {
-              <span class="spinner" aria-hidden="true"></span> Analysing…
-            } @else {
-              {{ held() ? 'Should I hold or sell?' : 'Should I buy?' }}
-            }
-          </button>
-          @if (analysis() && analysisState() !== 'loading') {
-            <button type="button" class="btn btn--ghost" (click)="runAnalysis(true)">Re-run</button>
-          }
-          @if (analysisState() === 'loading') {
-            <span class="text-muted ai__wait">This can take up to a minute.</span>
-          }
-        </div>
-
-        @if (analysisState() === 'error') {
-          <div class="state state--error" role="alert">
-            <p class="state__message">{{ analysisError() }}</p>
+              }
+            </section>
           </div>
         }
+        @case ('categories') {
+          <div role="tabpanel" id="panel-categories" aria-labelledby="tab-categories">
+            @if (d.fund_signal.categories.length > 0) {
+              <section class="card section">
+                <h2 class="section__title">Category coverage</h2>
+                <p class="section__hint">
+                  How many of each category's tracked funds hold this stock.
+                </p>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Category</th>
+                        <th scope="col" class="num">Funds holding</th>
+                        <th scope="col">Coverage</th>
+                        <th scope="col" class="num">Avg weight</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (c of d.fund_signal.categories; track c.category) {
+                        <tr>
+                          <td>{{ c.category }}</td>
+                          <td class="num">{{ c.funds_holding }} / {{ c.funds_in_category }}</td>
+                          <td>
+                            <div
+                              class="bar"
+                              role="img"
+                              [attr.aria-label]="
+                                coverage(c.funds_holding, c.funds_in_category) + '% of funds'
+                              "
+                            >
+                              <span
+                                class="bar__fill"
+                                [style.width.%]="coverage(c.funds_holding, c.funds_in_category)"
+                              ></span>
+                            </div>
+                            <span class="bar__label"
+                              >{{ coverage(c.funds_holding, c.funds_in_category) }}%</span
+                            >
+                          </td>
+                          <td class="num">{{ percent(c.weight_avg) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            }
 
-        @if (analysis(); as a) {
-          <div class="verdict-row">
-            <span class="verdict" [class]="'verdict ' + verdictClass(a.analysis.verdict)">{{
-              a.analysis.verdict
-            }}</span>
-            <span class="badge badge--muted">{{ a.analysis.confidence }} confidence</span>
+            @if (d.recent_changes.length > 0) {
+              <section class="card section">
+                <h2 class="section__title">Recent category changes</h2>
+                <ul class="changes">
+                  @for (change of d.recent_changes; track change.run_id + change.category) {
+                    <li>
+                      <span
+                        class="badge"
+                        [class.badge--sell]="change.change_type === 'removed'"
+                        [class.badge--buy]="change.change_type === 'added'"
+                      >
+                        {{ change.change_type === 'removed' ? 'Removed from' : 'Added to' }}
+                      </span>
+                      <span class="changes__category">{{ change.category }}</span>
+                      <span class="text-muted">{{ timestamp(change.run_at) }}</span>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+            @if (d.fund_signal.categories.length === 0 && d.recent_changes.length === 0) {
+              <section class="card state">
+                <p class="state__title">No category data</p>
+                <p class="state__message">No tracked category holds this stock yet.</p>
+              </section>
+            }
           </div>
-          <p class="ai__summary">{{ a.analysis.summary }}</p>
+        }
+        @default {
+          <div role="tabpanel" id="panel-analysis" aria-labelledby="tab-analysis">
+            <section class="card section ai" aria-live="polite">
+              <div class="ai__head">
+                <div>
+                  <h2 class="section__title">AI analysis</h2>
+                  <p class="section__hint">
+                    An LLM weighs the fund-manager consensus above together with this stock's
+                    fundamentals (fetched if needed, at most once a day) and gives a verdict with
+                    reasons.
+                  </p>
+                </div>
+                <label class="held-toggle">
+                  <input
+                    type="checkbox"
+                    [checked]="held()"
+                    (change)="setHeld($any($event.target).checked)"
+                  />
+                  I already hold this stock
+                </label>
+              </div>
 
-          <dl class="ai__facts">
-            @if (a.analysis.fund_consensus) {
-              <div>
-                <dt>Fund consensus</dt>
-                <dd>{{ a.analysis.fund_consensus }}</dd>
+              <div class="ai__actions">
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  [disabled]="analysisState() === 'loading'"
+                  (click)="runAnalysis()"
+                >
+                  @if (analysisState() === 'loading') {
+                    <span class="spinner" aria-hidden="true"></span> Analysing…
+                  } @else {
+                    {{ held() ? 'Should I hold or sell?' : 'Should I buy?' }}
+                  }
+                </button>
+                @if (analysis() && analysisState() !== 'loading') {
+                  <button type="button" class="btn btn--ghost" (click)="runAnalysis(true)">
+                    Re-run
+                  </button>
+                }
+                @if (analysisState() === 'loading') {
+                  <span class="text-muted ai__wait">This can take up to a minute.</span>
+                }
               </div>
-            }
-            @if (a.analysis.price_trend) {
-              <div>
-                <dt>Price trend</dt>
-                <dd>{{ a.analysis.price_trend }}</dd>
-              </div>
-            }
-            @if (a.analysis.ownership_trend) {
-              <div>
-                <dt>Ownership trend</dt>
-                <dd>{{ a.analysis.ownership_trend }}</dd>
-              </div>
-            }
-            @if (a.analysis.analyst_view) {
-              <div>
-                <dt>Analyst view</dt>
-                <dd>{{ a.analysis.analyst_view }}</dd>
-              </div>
-            }
-            @if (a.analysis.valuation) {
-              <div>
-                <dt>Valuation</dt>
-                <dd>{{ a.analysis.valuation }}</dd>
-              </div>
-            }
-          </dl>
 
-          <div class="ai__lists">
-            @for (
-              group of [
-                { title: 'Strengths', items: a.analysis.strengths, tone: 'good' },
-                { title: 'Risks', items: a.analysis.risks, tone: 'warn' },
-                { title: 'Red flags', items: a.analysis.red_flags, tone: 'bad' },
-                {
-                  title: 'What would change this view',
-                  items: a.analysis.what_would_change_view,
-                  tone: '',
-                },
-                { title: 'Data gaps', items: a.analysis.data_gaps, tone: '' },
-              ];
-              track group.title
-            ) {
-              @if (group.items.length > 0) {
-                <div class="ai__list" [class]="'ai__list ai__list--' + (group.tone || 'plain')">
-                  <h3>{{ group.title }}</h3>
-                  <ul>
-                    @for (item of group.items; track $index) {
-                      <li>{{ item }}</li>
+              @if (analysisState() === 'error') {
+                <div class="state state--error" role="alert">
+                  <p class="state__message">{{ analysisError() }}</p>
+                </div>
+              }
+
+              @if (analysis(); as a) {
+                <div class="verdict-row">
+                  <span class="verdict" [class]="'verdict ' + verdictClass(a.analysis.verdict)">{{
+                    a.analysis.verdict
+                  }}</span>
+                  <span class="badge badge--muted">{{ a.analysis.confidence }} confidence</span>
+                </div>
+                <p class="ai__summary">{{ a.analysis.summary }}</p>
+
+                <dl class="ai__facts">
+                  @if (a.analysis.fund_consensus) {
+                    <div>
+                      <dt>Fund consensus</dt>
+                      <dd>{{ a.analysis.fund_consensus }}</dd>
+                    </div>
+                  }
+                  @if (a.analysis.price_trend) {
+                    <div>
+                      <dt>Price trend</dt>
+                      <dd>{{ a.analysis.price_trend }}</dd>
+                    </div>
+                  }
+                  @if (a.analysis.ownership_trend) {
+                    <div>
+                      <dt>Ownership trend</dt>
+                      <dd>{{ a.analysis.ownership_trend }}</dd>
+                    </div>
+                  }
+                  @if (a.analysis.analyst_view) {
+                    <div>
+                      <dt>Analyst view</dt>
+                      <dd>{{ a.analysis.analyst_view }}</dd>
+                    </div>
+                  }
+                  @if (a.analysis.valuation) {
+                    <div>
+                      <dt>Valuation</dt>
+                      <dd>{{ a.analysis.valuation }}</dd>
+                    </div>
+                  }
+                </dl>
+
+                <div class="ai__lists">
+                  @for (
+                    group of [
+                      { title: 'Strengths', items: a.analysis.strengths, tone: 'good' },
+                      { title: 'Risks', items: a.analysis.risks, tone: 'warn' },
+                      { title: 'Red flags', items: a.analysis.red_flags, tone: 'bad' },
+                      {
+                        title: 'What would change this view',
+                        items: a.analysis.what_would_change_view,
+                        tone: '',
+                      },
+                      { title: 'Data gaps', items: a.analysis.data_gaps, tone: '' },
+                    ];
+                    track group.title
+                  ) {
+                    @if (group.items.length > 0) {
+                      <div
+                        class="ai__list"
+                        [class]="'ai__list ai__list--' + (group.tone || 'plain')"
+                      >
+                        <h3>{{ group.title }}</h3>
+                        <ul>
+                          @for (item of group.items; track $index) {
+                            <li>{{ item }}</li>
+                          }
+                        </ul>
+                      </div>
+                    }
+                  }
+                </div>
+
+                @if (a.errors.length > 0 || a.inputs.stale_sections.length > 0) {
+                  <p class="ai__note text-muted">
+                    @if (a.inputs.fundamentals_sections.length === 0) {
+                      No fundamentals were available, so this verdict uses the fund signal only.
+                    } @else if (a.inputs.stale_sections.length > 0) {
+                      Older stored data was used for: {{ a.inputs.stale_sections.join(', ') }}.
+                    }
+                    @for (e of a.errors; track $index) {
+                      <br />{{ e.section }}: {{ e.message }}
+                    }
+                  </p>
+                }
+
+                <p class="ai__meta text-muted">
+                  {{ a.model.model }} via {{ a.model.provider }} ·
+                  {{ a.cached ? 'stored result from' : 'generated' }}
+                  {{ timestamp(a.generated_at) }}
+                </p>
+                <p class="ai__disclaimer">{{ a.disclaimer }}</p>
+              }
+            </section>
+
+            <section class="card section fundamentals" aria-live="polite">
+              <div class="fundamentals__head">
+                <div>
+                  <h2 class="section__title">Fundamentals</h2>
+                  <p class="section__hint">
+                    Fetched on request from the data provider and stored by Kosha. The provider is
+                    called at most once per stock per day; fetching again today returns the stored
+                    copy.
+                    @if (lastFetched() && !fundamentals()) {
+                      <br />Last fetched {{ timestamp(lastFetched()) }}.
+                    }
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  [disabled]="fundamentalsState() === 'loading'"
+                  (click)="fetchFundamentals()"
+                >
+                  @if (fundamentalsState() === 'loading') {
+                    <span class="spinner" aria-hidden="true"></span> Fetching…
+                  } @else if (fundamentals()) {
+                    Fetch again
+                  } @else {
+                    Fetch fundamentals
+                  }
+                </button>
+              </div>
+
+              @if (fundamentalsState() === 'error') {
+                <div class="state state--error" role="alert">
+                  <p class="state__message">{{ fundamentalsError() }}</p>
+                </div>
+              }
+
+              @if (fundamentals(); as f) {
+                @if (f.errors.length > 0) {
+                  <ul class="fundamentals__errors" role="alert">
+                    @for (e of f.errors; track e.section + e.message) {
+                      <li>
+                        <strong>{{ e.section }}:</strong> {{ e.message }}
+                        @if (e.retry_after_seconds) {
+                          <span class="text-muted">(retry in {{ e.retry_after_seconds }}s)</span>
+                        }
+                      </li>
                     }
                   </ul>
-                </div>
-              }
-            }
-          </div>
-
-          @if (a.errors.length > 0 || a.inputs.stale_sections.length > 0) {
-            <p class="ai__note text-muted">
-              @if (a.inputs.fundamentals_sections.length === 0) {
-                No fundamentals were available, so this verdict uses the fund signal only.
-              } @else if (a.inputs.stale_sections.length > 0) {
-                Older stored data was used for: {{ a.inputs.stale_sections.join(', ') }}.
-              }
-              @for (e of a.errors; track $index) {
-                <br />{{ e.section }}: {{ e.message }}
-              }
-            </p>
-          }
-
-          <p class="ai__meta text-muted">
-            {{ a.model.model }} via {{ a.model.provider }} ·
-            {{ a.cached ? 'stored result from' : 'generated' }} {{ timestamp(a.generated_at) }}
-          </p>
-          <p class="ai__disclaimer">{{ a.disclaimer }}</p>
-        }
-      </section>
-
-      <section class="card section fundamentals" aria-live="polite">
-        <div class="fundamentals__head">
-          <div>
-            <h2 class="section__title">Fundamentals</h2>
-            <p class="section__hint">
-              Fetched on request from the data provider and stored by Kosha. The provider is called
-              at most once per stock per day; fetching again today returns the stored copy.
-              @if (lastFetched() && !fundamentals()) {
-                <br />Last fetched {{ timestamp(lastFetched()) }}.
-              }
-            </p>
-          </div>
-          <button
-            type="button"
-            class="btn btn--primary"
-            [disabled]="fundamentalsState() === 'loading'"
-            (click)="fetchFundamentals()"
-          >
-            @if (fundamentalsState() === 'loading') {
-              <span class="spinner" aria-hidden="true"></span> Fetching…
-            } @else if (fundamentals()) {
-              Fetch again
-            } @else {
-              Fetch fundamentals
-            }
-          </button>
-        </div>
-
-        @if (fundamentalsState() === 'error') {
-          <div class="state state--error" role="alert">
-            <p class="state__message">{{ fundamentalsError() }}</p>
-          </div>
-        }
-
-        @if (fundamentals(); as f) {
-          @if (f.errors.length > 0) {
-            <ul class="fundamentals__errors" role="alert">
-              @for (e of f.errors; track e.section + e.message) {
-                <li>
-                  <strong>{{ e.section }}:</strong> {{ e.message }}
-                  @if (e.retry_after_seconds) {
-                    <span class="text-muted">(retry in {{ e.retry_after_seconds }}s)</span>
-                  }
-                </li>
-              }
-            </ul>
-          }
-
-          @if (sections().length === 0) {
-            <p class="text-muted">No fundamentals available for this stock yet.</p>
-          } @else {
-            <p class="fundamentals__note text-muted">
-              {{
-                fetchedFromProvider() > 0
-                  ? fetchedFromProvider() + ' section(s) fetched from ' + f.provider + ' just now'
-                  : 'All sections served from Kosha’s stored copy'
-              }}.
-            </p>
-            @if (tiles().length > 0) {
-              <div class="tiles">
-                @for (tile of tiles(); track tile.label) {
-                  <div class="tile">
-                    <span class="tile__label">{{ tile.label }}</span>
-                    <span class="tile__value">{{ tile.value }}</span>
-                    @if (tile.hint) {
-                      <span class="tile__hint">{{ tile.hint }}</span>
-                    }
-                  </div>
                 }
-              </div>
-            }
 
-            @if (range(); as r) {
-              <div
-                class="range"
-                role="img"
-                [attr.aria-label]="
-                  'Price ' +
-                  money(r.price) +
-                  ' within 52-week range ' +
-                  money(r.low) +
-                  ' to ' +
-                  money(r.high)
-                "
-              >
-                <span class="range__end">52w low {{ money(r.low) }}</span>
-                <div class="range__track">
-                  <span class="range__marker" [style.left.%]="r.pct"></span>
-                </div>
-                <span class="range__end">52w high {{ money(r.high) }}</span>
-              </div>
-            }
-
-            <div class="charts">
-              @if (priceChart(); as c) {
-                <div class="chart-card">
-                  <h3 class="chart-card__title">Price, last year</h3>
-                  <app-line-chart
-                    [labels]="c.labels"
-                    [series]="c.series"
-                    [format]="money"
-                    [xTick]="monthLabel"
-                    [xTitle]="dayLabel"
-                    caption="Daily close with 50- and 200-day moving averages"
-                  />
-                  @if (priceStats().length > 0) {
-                    <dl class="mini-stats">
-                      @for (stat of priceStats(); track stat.label) {
-                        <div>
-                          <dt>{{ stat.label }}</dt>
-                          <dd>{{ stat.value }}</dd>
+                @if (sections().length === 0) {
+                  <p class="text-muted">No fundamentals available for this stock yet.</p>
+                } @else {
+                  <p class="fundamentals__note text-muted">
+                    {{
+                      fetchedFromProvider() > 0
+                        ? fetchedFromProvider() +
+                          ' section(s) fetched from ' +
+                          f.provider +
+                          ' just now'
+                        : 'All sections served from Kosha’s stored copy'
+                    }}.
+                  </p>
+                  @if (tiles().length > 0) {
+                    <div class="tiles">
+                      @for (tile of tiles(); track tile.label) {
+                        <div class="tile">
+                          <span class="tile__label">{{ tile.label }}</span>
+                          <span class="tile__value">{{ tile.value }}</span>
+                          @if (tile.hint) {
+                            <span class="tile__hint">{{ tile.hint }}</span>
+                          }
                         </div>
                       }
-                    </dl>
+                    </div>
                   }
-                </div>
-              }
-              @if (quarterlyChart(); as c) {
-                <div class="chart-card">
-                  <h3 class="chart-card__title">Quarterly results (₹ Cr)</h3>
-                  <app-column-chart
-                    [labels]="c.labels"
-                    [series]="c.series"
-                    [format]="crore"
-                    caption="Revenue and net profit by quarter"
-                  />
-                </div>
-              }
-              @if (shareholdingChart(); as c) {
-                <div class="chart-card">
-                  <h3 class="chart-card__title">Who owns it (% of shares)</h3>
-                  <app-line-chart
-                    [labels]="c.labels"
-                    [series]="c.series"
-                    [format]="pct"
-                    [zeroBased]="true"
-                    caption="Shareholding by quarter"
-                  />
-                  @if (c.noPromoter) {
-                    <p class="chart-card__note">
-                      No promoter group (common for widely held companies such as many banks).
-                    </p>
-                  }
-                </div>
-              }
-              @if (pledge(); as p) {
-                <div class="chart-card">
-                  <h3 class="chart-card__title">Promoter pledge (% of promoter holding)</h3>
-                  @if (p.allZero) {
-                    <p class="chart-card__empty">
-                      No promoter shares pledged in the last {{ p.periods.length }} quarters.
-                    </p>
-                  } @else {
-                    <app-line-chart
-                      [labels]="p.periods"
-                      [series]="[{ name: 'Pledged', values: p.values, slot: 2 }]"
-                      [format]="pct"
-                      [zeroBased]="true"
-                      caption="Higher or rising pledges are a governance red flag"
-                    />
-                  }
-                </div>
-              }
-            </div>
 
-            @for (entry of sections(); track entry.key) {
-              <article class="fsection">
-                <header class="fsection__head">
-                  <h3 class="fsection__title">{{ entry.title }}</h3>
-                  @if (entry.hint) {
-                    <span class="text-muted fsection__hint">{{ entry.hint }}</span>
-                  }
-                  <span class="fsection__meta">
-                    @if (entry.section.stale) {
-                      <span class="badge badge--sell">Stale</span>
-                    }
-                    <span class="badge badge--muted"
-                      >{{ entry.section.cached ? 'Stored' : 'Fresh' }} ·
-                      {{ timestamp(entry.section.fetched_at) }}</span
+                  @if (range(); as r) {
+                    <div
+                      class="range"
+                      role="img"
+                      [attr.aria-label]="
+                        'Price ' +
+                        money(r.price) +
+                        ' within 52-week range ' +
+                        money(r.low) +
+                        ' to ' +
+                        money(r.high)
+                      "
                     >
-                  </span>
-                </header>
-                @if (charted().has(entry.key)) {
-                  <details class="fsection__raw">
-                    <summary>Show data</summary>
-                    <app-data-view [value]="entry.section.summary ?? entry.section.data" />
-                  </details>
-                } @else {
-                  <app-data-view [value]="entry.section.summary ?? entry.section.data" />
+                      <span class="range__end">52w low {{ money(r.low) }}</span>
+                      <div class="range__track">
+                        <span class="range__marker" [style.left.%]="r.pct"></span>
+                      </div>
+                      <span class="range__end">52w high {{ money(r.high) }}</span>
+                    </div>
+                  }
+
+                  <div class="charts">
+                    @if (priceChart(); as c) {
+                      <div class="chart-card">
+                        <h3 class="chart-card__title">Price, last year</h3>
+                        <app-line-chart
+                          [labels]="c.labels"
+                          [series]="c.series"
+                          [format]="money"
+                          [xTick]="monthLabel"
+                          [xTitle]="dayLabel"
+                          caption="Daily close with 50- and 200-day moving averages"
+                        />
+                        @if (priceStats().length > 0) {
+                          <dl class="mini-stats">
+                            @for (stat of priceStats(); track stat.label) {
+                              <div>
+                                <dt>{{ stat.label }}</dt>
+                                <dd>{{ stat.value }}</dd>
+                              </div>
+                            }
+                          </dl>
+                        }
+                      </div>
+                    }
+                    @if (quarterlyChart(); as c) {
+                      <div class="chart-card">
+                        <h3 class="chart-card__title">Quarterly results (₹ Cr)</h3>
+                        <app-column-chart
+                          [labels]="c.labels"
+                          [series]="c.series"
+                          [format]="crore"
+                          caption="Revenue and net profit by quarter"
+                        />
+                      </div>
+                    }
+                    @if (shareholdingChart(); as c) {
+                      <div class="chart-card">
+                        <h3 class="chart-card__title">Who owns it (% of shares)</h3>
+                        <app-line-chart
+                          [labels]="c.labels"
+                          [series]="c.series"
+                          [format]="pct"
+                          [zeroBased]="true"
+                          caption="Shareholding by quarter"
+                        />
+                        @if (c.noPromoter) {
+                          <p class="chart-card__note">
+                            No promoter group (common for widely held companies such as many banks).
+                          </p>
+                        }
+                      </div>
+                    }
+                    @if (pledge(); as p) {
+                      <div class="chart-card">
+                        <h3 class="chart-card__title">Promoter pledge (% of promoter holding)</h3>
+                        @if (p.allZero) {
+                          <p class="chart-card__empty">
+                            No promoter shares pledged in the last {{ p.periods.length }} quarters.
+                          </p>
+                        } @else {
+                          <app-line-chart
+                            [labels]="p.periods"
+                            [series]="[{ name: 'Pledged', values: p.values, slot: 2 }]"
+                            [format]="pct"
+                            [zeroBased]="true"
+                            caption="Higher or rising pledges are a governance red flag"
+                          />
+                        }
+                      </div>
+                    }
+                  </div>
+
+                  @for (entry of sections(); track entry.key) {
+                    <article class="fsection">
+                      <header class="fsection__head">
+                        <h3 class="fsection__title">{{ entry.title }}</h3>
+                        @if (entry.hint) {
+                          <span class="text-muted fsection__hint">{{ entry.hint }}</span>
+                        }
+                        <span class="fsection__meta">
+                          @if (entry.section.stale) {
+                            <span class="badge badge--sell">Stale</span>
+                          }
+                          <span class="badge badge--muted"
+                            >{{ entry.section.cached ? 'Stored' : 'Fresh' }} ·
+                            {{ timestamp(entry.section.fetched_at) }}</span
+                          >
+                        </span>
+                      </header>
+                      @if (charted().has(entry.key)) {
+                        <details class="fsection__raw">
+                          <summary>Show data</summary>
+                          <app-data-view [value]="entry.section.summary ?? entry.section.data" />
+                        </details>
+                      } @else {
+                        <app-data-view [value]="entry.section.summary ?? entry.section.data" />
+                      }
+                    </article>
+                  }
                 }
-              </article>
-            }
-          }
+              }
+            </section>
+          </div>
         }
-      </section>
+      }
     }
   }
 }
