@@ -20,6 +20,7 @@ Kosha ranks Indian stocks by how many actively managed mutual funds hold them (c
   - Routes: `leaderboard`, `stock/:stockId`, `signals`, `funds`, `jobs`, `**` (not found). Root redirects to leaderboard.
   - `src/app/core/` — `api.ts` (HTTP client, all endpoints), models in `core/models/`, `sell-signals.ts` (followed categories in localStorage key `kosha.followedCategories`), `job-monitor.ts`, `data-refresh.ts`, `categories.ts`, `excluded-names.ts`, formatters.
   - `src/app/shared/` — `data-view`, `charts` (column and line).
+  - Theme: tokens and shared classes (`.page-head`, `.toolbar`, `.field`, `.chip`, `.status`, `.meter`, `.badge`, `.data-table`) live in `src/styles.scss`. Navy text, indigo for interactive elements, and **treasury gold reserved for consensus** (meters, top-3 ranks); green/red only mean buy/sell. Font: Hanken Grotesk via `@fontsource-variable/hanken-grotesk` (bundled, no CDN). Labels are sentence case, not all caps.
 
 ## Data model (SQLite)
 

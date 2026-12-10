@@ -145,7 +145,7 @@ describe('Leaderboard', () => {
   it('renders an em dash when no fund publishes a parsable weight', () => {
     const fixture = createWithRows([row({ weight_avg: null, weight_min: null, weight_max: null })]);
     const table = (fixture.nativeElement as HTMLElement).querySelector('table');
-    const weightCell = table?.querySelectorAll('tbody tr td')[4];
+    const weightCell = table?.querySelectorAll('tbody tr td')[3];
 
     expect(weightCell?.textContent?.trim()).toBe('—');
   });
@@ -153,28 +153,30 @@ describe('Leaderboard', () => {
   it('renders the average per-fund weight with its min–max range', () => {
     const fixture = createWithRows([row({ weight_avg: 1.24, weight_min: 0.4, weight_max: 3.1 })]);
     const table = (fixture.nativeElement as HTMLElement).querySelector('table');
-    const weightCell = table?.querySelectorAll('tbody tr td')[4];
+    const weightCell = table?.querySelectorAll('tbody tr td')[3];
 
-    expect(weightCell?.textContent?.trim()).toBe('1.24% (0.4–3.1%)');
+    expect(weightCell?.querySelector('.weight__avg')?.textContent?.trim()).toBe('1.24%');
+    expect(weightCell?.querySelector('.weight__range')?.textContent?.trim()).toBe('0.4–3.1%');
   });
 
   it('renders only the average when every fund weights the stock equally', () => {
     const fixture = createWithRows([row({ weight_avg: 2, weight_min: 2, weight_max: 2 })]);
     const table = (fixture.nativeElement as HTMLElement).querySelector('table');
-    const weightCell = table?.querySelectorAll('tbody tr td')[4];
+    const weightCell = table?.querySelectorAll('tbody tr td')[3];
 
     expect(weightCell?.textContent?.trim()).toBe('2%');
+    expect(weightCell?.querySelector('.weight__range')).toBeNull();
   });
 
   it('renders the scraped live price, falling back to an em dash', () => {
     const withPrice = createWithRows([
       row({ metrics: { core_identifiers_and_market_metrics: { live_price: '₹728.85' } } }),
     ]);
-    const pricedCell = (withPrice.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[2];
+    const pricedCell = (withPrice.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[4];
     expect(pricedCell?.textContent?.trim()).toBe('₹728.85');
 
     const without = createWithRows([row({ metrics: null })]);
-    const emptyCell = (without.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[2];
+    const emptyCell = (without.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[4];
     expect(emptyCell?.textContent?.trim()).toBe('—');
   });
 
@@ -292,12 +294,31 @@ describe('Leaderboard', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('net payables');
   });
 
-  it('shows category badges for each row', () => {
+  it('shows category chips for each row, collapsing extras into +N', () => {
     const fixture = createWithRows([
-      row({ name: 'Infosys', categories: ['Large Cap', 'Flexi Cap'] }),
+      row({
+        name: 'Infosys',
+        categories: ['Large Cap', 'Flexi Cap', 'ELSS', 'Mid Cap', 'Thematic'],
+      }),
     ]);
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Large Cap · Flexi Cap');
+    const chips = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('.stock-cell__chips .chip'),
+    ].map((chip) => chip.textContent?.trim());
+    expect(chips).toEqual(['Large Cap', 'Flexi Cap', 'ELSS', '+2']);
+  });
+
+  it('shows the share of tracked funds holding the stock in the consensus meter', () => {
+    // Two categories → two tracked funds in flushInit; 1 holding fund = 50%.
+    const fixture = createWithRows(
+      [row({ name: 'Infosys', consensus_score: 1 })],
+      ['Large Cap', 'Mid Cap'],
+    );
+    const meter = (fixture.nativeElement as HTMLElement).querySelector('.meter') as HTMLElement;
+
+    expect(meter.querySelector('.meter__share')?.textContent?.trim()).toBe('50%');
+    expect((meter.querySelector('.meter__fill') as HTMLElement).style.width).toBe('50%');
+    expect(meter.getAttribute('aria-label')).toBe('1 funds hold this stock, 50% of tracked funds');
   });
 
   it('loads the category filter options and requests the selected category', () => {

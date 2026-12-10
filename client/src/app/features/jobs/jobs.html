@@ -1,8 +1,12 @@
-<h1 class="page-heading">Scrape control &amp; jobs</h1>
-<p class="page-subtitle">
-  Scrapes run in the background. The API returns immediately and progress is polled every few
-  seconds.
-</p>
+<header class="page-head">
+  <div class="page-head__text">
+    <h1 class="page-heading">Scrape jobs</h1>
+    <p class="page-subtitle">
+      A scrape refreshes fund holdings and rebuilds the consensus. It runs in the background; this
+      page follows its progress.
+    </p>
+  </div>
+</header>
 
 <section class="card control" aria-live="polite" aria-atomic="true">
   <div class="control__row">
@@ -118,7 +122,7 @@
         </caption>
         <thead>
           <tr>
-            <th scope="col">ID</th>
+            <th scope="col" class="num">ID</th>
             <th scope="col">Status</th>
             <th scope="col">Stage</th>
             <th scope="col">Created</th>
@@ -162,7 +166,7 @@
         </caption>
         <thead>
           <tr>
-            <th scope="col">ID</th>
+            <th scope="col" class="num">ID</th>
             <th scope="col">Status</th>
             <th scope="col">Stage</th>
             <th scope="col">Created</th>

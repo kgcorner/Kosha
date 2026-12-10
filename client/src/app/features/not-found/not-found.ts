@@ -5,10 +5,12 @@ import { RouterLink } from '@angular/router';
   selector: 'app-not-found',
   imports: [RouterLink],
   template: `
-    <section class="state">
+    <section class="card state">
       <p class="state__title">Page not found</p>
-      <p class="state__message">The page you were looking for doesn’t exist or has moved.</p>
-      <a class="btn btn--primary" routerLink="/leaderboard">Back to leaderboard</a>
+      <p class="state__message">
+        There’s no page at this address. It may have moved, or the link may be wrong.
+      </p>
+      <a class="btn btn--primary" routerLink="/leaderboard">Go to the leaderboard</a>
     </section>
   `,
 })

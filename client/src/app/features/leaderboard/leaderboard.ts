@@ -14,6 +14,9 @@ export const DEFAULT_PAGE_SIZE = 20;
 
 type SortKey = 'rank' | 'consensus';
 
+/** Category chips shown per row before collapsing the rest into "+N". */
+const MAX_CATEGORY_CHIPS = 3;
+
 @Component({
   selector: 'app-leaderboard',
   imports: [RouterLink],
@@ -65,6 +68,7 @@ export class Leaderboard implements OnInit {
   });
 
   protected readonly removedNames = this.sellSignals.removedNames;
+  protected readonly fundCounts = this.sellSignals.fundCounts;
 
   private readonly refreshEffect = effect(() => {
     // Re-run whenever another screen requests a reload (e.g. after a scrape completes).
@@ -185,6 +189,46 @@ export class Leaderboard implements OnInit {
       return average;
     }
     return `${average} (${formatWeight(min)}–${formatWeight(max)}%)`;
+  }
+
+  /** Average weight alone, e.g. `1.24%` (`—` when no fund publishes one). */
+  protected weightAvgLabel(row: LeaderboardRow): string {
+    return row.weight_avg === null || row.weight_avg === undefined
+      ? '—'
+      : `${formatWeight(row.weight_avg)}%`;
+  }
+
+  /** The min–max range under the average, e.g. `0.4–3.1%`; `null` when it adds nothing. */
+  protected weightRangeLabel(row: LeaderboardRow): string | null {
+    const { weight_avg: avg, weight_min: min, weight_max: max } = row;
+    if (avg === null || avg === undefined || min === null || max === null || min === max) {
+      return null;
+    }
+    return `${formatWeight(min)}–${formatWeight(max)}%`;
+  }
+
+  /**
+   * Share of tracked funds (in the selected category, or overall) that hold the
+   * stock, as a whole percentage for the consensus meter; `null` until fund
+   * counts are known.
+   */
+  protected consensusShare(row: LeaderboardRow): number | null {
+    const counts = this.fundCounts();
+    const category = this.category();
+    const total = category ? (counts.byCategory.get(category) ?? 0) : counts.total;
+    if (total <= 0) {
+      return null;
+    }
+    return Math.min(100, Math.round((row.consensus_score / total) * 100));
+  }
+
+  /** First few categories as chips; the rest collapse into "+N". */
+  protected shownCategories(row: LeaderboardRow): string[] {
+    return row.categories.slice(0, MAX_CATEGORY_CHIPS);
+  }
+
+  protected hiddenCategoryCount(row: LeaderboardRow): number {
+    return Math.max(0, row.categories.length - MAX_CATEGORY_CHIPS);
   }
 
   protected hasEnrichment(row: LeaderboardRow): boolean {

@@ -1,7 +1,15 @@
-<h1 class="page-heading">Tracked funds</h1>
-<p class="page-subtitle">
-  Mutual funds discovered from the source categories. Timestamps are shown in local time.
-</p>
+<header class="page-head">
+  <div class="page-head__text">
+    <h1 class="page-heading">Tracked funds</h1>
+    <p class="page-subtitle">
+      The mutual funds whose holdings make up the consensus, with their CRISIL rank where CRISIL
+      ranks them. Times are in your local time.
+    </p>
+  </div>
+  <div class="page-head__actions">
+    <button type="button" class="btn" (click)="load()">Refresh</button>
+  </div>
+</header>
 
 <app-crisil-source (updated)="load()" />
 
@@ -28,10 +36,10 @@
   }
 
   @if (neverScrapedCount() > 0) {
-    <p class="toolbar__note">{{ neverScrapedCount() }} fund(s) have never been scraped.</p>
+    <p class="toolbar__note toolbar__note--warn">
+      {{ neverScrapedCount() }} fund(s) have never been scraped.
+    </p>
   }
-
-  <button type="button" class="btn btn--ghost toolbar__refresh" (click)="load()">Refresh</button>
 </div>
 
 @switch (state()) {
@@ -121,9 +129,17 @@
           @for (fund of visibleFunds(); track fund.id) {
             <tr>
               <td>
-                <a [href]="fund.url" target="_blank" rel="noopener noreferrer">{{ fund.name }}</a>
+                <a class="fund-link" [href]="fund.url" target="_blank" rel="noopener noreferrer">{{
+                  fund.name
+                }}</a>
               </td>
-              <td>{{ fund.category ?? '—' }}</td>
+              <td>
+                @if (fund.category) {
+                  <span class="chip">{{ fund.category }}</span>
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
               <td>
                 @if (fund.crisil_rank !== null) {
                   <span [class]="rankClass(fund.crisil_rank)" [title]="rankTitle(fund)">
@@ -136,11 +152,9 @@
               <td class="text-muted">{{ timestamp(fund.last_scraped_at) }}</td>
               <td>
                 @if (needsRefresh(fund)) {
-                  <span class="badge badge--sell">
-                    <span aria-hidden="true">!</span> {{ refreshLabel(fund) }}
-                  </span>
+                  <span class="status status--warn">{{ refreshLabel(fund) }}</span>
                 } @else {
-                  <span class="badge badge--buy">Up to date</span>
+                  <span class="status status--ok">Up to date</span>
                 }
               </td>
             </tr>
