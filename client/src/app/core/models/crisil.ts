@@ -26,6 +26,10 @@ export interface CrisilReport {
   unmatched: { id: number; name: string; category: string | null }[];
   low_confidence: { fund_id: number; fund_name: string | null; matched_scheme: string; score: number }[];
   min_score: number;
+  /** Unmatched funds with a similar CRISIL name (same fund house and category): likely renames. */
+  near_misses: { fund_id: number; fund_name: string; category: string | null; closest_scheme: string; score: number }[];
+  /** CRISIL rows that matched no tracked fund, index funds/ETFs excluded. */
+  unused_rankings: { scheme: string; category: string | null; plan: string | null; rank: number }[];
   source: CrisilSource;
 }
 

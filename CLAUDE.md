@@ -26,6 +26,7 @@ Kosha ranks Indian stocks by how many actively managed mutual funds hold them (c
 Tables: `funds`, `stocks` (keyed by ISIN for fund-disclosures data), `fund_holdings`, `stock_aggregations` (consensus, weight_avg/min/max, rank, AI thesis/pros/cons), `stock_metrics`, `stock_fundamentals`, `stock_analyses`, `market_data`, `scrape_jobs`, `category_stocks` (baseline), `category_change_runs`, `category_stock_changes`, `crisil_rankings` (imported CRISIL rows, by scheme name), `fund_ratings` (fund → agency rank, per `agency`), `app_settings` (JSON key/value app state, e.g. `crisil.fetch`: last fetch outcome and a user-saved endpoint URL).
 
 - Holdings are replaced per fund in one transaction (delete then insert, de-duplicated).
+- After a complete (unlimited) discovery, funds the source no longer lists are deleted with their holdings (`funds.removeMissing`), only in configured categories that returned funds. Otherwise a changed portfolio ID leaves a stale duplicate that double-counts in consensus.
 - Display weights are per-fund averages (`weight_avg`, `weight_min`, `weight_max`). Never show or rank by a summed weight as a meaningful figure; `total_weight_sum` is internal only.
 - CRISIL ranks are fetched from CRISIL's undocumented JSON endpoint (`services/crisilFetcher.js`, weekly cron + `POST /api/ratings/crisil/fetch`) or imported from a file, matched to funds by name in `services/crisilRatingService.js`, and re-matched after each scrape's fund discovery. A failed fetch keeps stored ranks and records `error_kind`; the Funds page warns when the URL changed. A new URL is saved only if it returns the same JSON format. Never commit imported CRISIL data.
 - A stock's `last_analyzed_at` resets when its score or weight changes, so AI re-enrichment picks it up.
@@ -60,7 +61,7 @@ Keep these budgets in mind when adding any endpoint that touches Tapetide or the
 ## Known gotchas (verified against the code and docs)
 
 - **Port mismatch.** `config/app.json` and `client/proxy.conf.json` use **5100**. `backend/docs/API.md`, `FEATURES.md` and `requirements.md` still show **3300**. Trust the config.
-- **Database path mismatch.** `config/app.json` points to `./data/kosha-amc.sqlite`. Older docs say `data/stocks.sqlite`. The file `backend/data/kosha-amc.sqlite` is **tracked in git** even though `*.sqlite` is git-ignored (force-added). Be careful not to commit a changed copy by accident.
+- **Two database files.** `config/app.json` points to `./data/stocks.sqlite` (git-ignored); that's the live database unless `DATABASE_PATH` overrides it. `backend/data/kosha-amc.sqlite` is an old snapshot **tracked in git** (force-added) that the app doesn't read. Don't take numbers from it as the user's data, and don't commit a changed copy.
 - **Root `.gitignore`** mentions a `kosha/` folder, but the Angular app is in `client/`. Its rules still apply by glob.
 - **`requirements.md`** describes the original Groww-only design (Playwright, `node-cron`, weights null). The current default source is `fund-disclosures`, which has real weights and ISINs and needs no browser.
 - **Groww** exposes names only in the old design, but the Groww adapter now reads weights and stock links. Check `FEATURES.md` §1.2 before relying on either description.

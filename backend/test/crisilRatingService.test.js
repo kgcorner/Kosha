@@ -38,6 +38,15 @@ test("nameTokens drops plan/option words and joins 'X cap'", () => {
   assert.deepEqual(nameTokens("Kotak Large & Midcap Fund"), ["kotak", "large", "and", "midcap"]);
 });
 
+test("nameTokens drops former-name notes, closed or truncated, and 'Tax Saver'", () => {
+  assert.deepEqual(nameTokens("ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund"), ["icici", "prudential", "largecap"]);
+  assert.deepEqual(nameTokens("ICICI Prudential Value Fund (erstwhile Value Discovery Fund)"), ["icici", "prudential", "value"]);
+  assert.deepEqual(nameTokens("Sundaram Large Cap Fund ( Formerly Know as Sundaram Blue Chip Fund"), ["sundaram", "largecap"]);
+  assert.deepEqual(nameTokens("HDFC Large Cap Fund formerly known as HDFC Top 100 Fund"), ["hdfc", "largecap"]);
+  assert.deepEqual(nameTokens("Kotak Mid Cap Fund (formerly Emerging Equity) - Direct Plan"), ["kotak", "midcap"]);
+  assert.deepEqual(nameTokens("Tata ELSS \u2013 Tax Saver Fund"), nameTokens("Tata ELSS Fund"));
+});
+
 test("parseRank and parseDate accept CRISIL spellings", () => {
   assert.equal(parseRank("Crisil Fund Rank 2"), 2);
   assert.equal(parseRank("1"), 1);
@@ -164,6 +173,33 @@ test("service imports, maps, applies overrides and reports gaps", () => {
   assert.equal(report.rankings, 3);
   assert.deepEqual(report.rank_dates, ["2026-09-30"]);
   assert.equal(report.matched, 2);
+});
+
+test("reports near misses and CRISIL rows that matched no fund", () => {
+  const { repositories, service } = setup();
+  repositories.funds.upsert({ name: "Axis Flexi Cap Fund", url: "u://axis-flexi", category: "Flexi Cap" });
+  repositories.funds.upsert({ name: "Kotak Emerging Equity Fund", url: "u://kotak", category: "Mid Cap" });
+  repositories.funds.upsert({ name: "HDFC Focused 30 Fund", url: "u://hdfc", category: "Focused" });
+  const result = service.importText([
+    "Scheme Name,Rank,Category",
+    "Axis Flexi Cap Fund - Direct Plan - Growth,2,Flexi Cap Fund",
+    "Kotak Midcap Fund - Direct Plan - Growth,1,Mid Cap Fund",
+    "HDFC Focused Fund - Direct Plan - Growth,3,Focused Fund",
+    "HDFC Nifty 50 ETF,1,Index Funds/ETFs"
+  ].join("\n"));
+
+  assert.equal(result.matched, 1);
+  assert.deepEqual(
+    result.near_misses.map((row) => [row.fund_name, row.closest_scheme, row.score]),
+    [["HDFC Focused 30 Fund", "HDFC Focused Fund - Direct Plan - Growth", 0.8]],
+    "a rename with no shared words (Kotak) is not a near miss; the overrides file handles it"
+  );
+  assert.deepEqual(
+    result.unused_rankings.map((row) => row.scheme),
+    ["Kotak Midcap Fund - Direct Plan - Growth", "HDFC Focused Fund - Direct Plan - Growth"],
+    "index funds/ETFs are left out"
+  );
+  assert.equal(service.report().unused_rankings.length, 2);
 });
 
 test("a new import replaces the old rankings and mappings", () => {

@@ -29,7 +29,22 @@ export function createRepositories(db) {
           "SELECT DISTINCT category FROM funds WHERE category IS NOT NULL ORDER BY category"
         ).all().map((row) => row.category);
       },
-      markScraped: db.prepare("UPDATE funds SET last_scraped_at = CURRENT_TIMESTAMP WHERE id = ?")
+      markScraped: db.prepare("UPDATE funds SET last_scraped_at = CURRENT_TIMESTAMP WHERE id = ?"),
+      // Delete funds in `categories` whose URL isn't in `keepUrls` (the source no
+      // longer lists them, e.g. a changed portfolio ID or another source's rows).
+      // Their holdings and ratings go with them (ON DELETE CASCADE), so they stop
+      // counting in consensus. Returns the removed funds.
+      removeMissing: db.transaction((categories, keepUrls) => {
+        if (categories.length === 0) return [];
+        const keep = new Set(keepUrls);
+        const placeholders = categories.map(() => "?").join(", ");
+        const stale = db.prepare(
+          `SELECT id, name, url, category FROM funds WHERE category IN (${placeholders})`
+        ).all(...categories).filter((fund) => !keep.has(fund.url));
+        const remove = db.prepare("DELETE FROM funds WHERE id = ?");
+        for (const fund of stale) remove.run(fund.id);
+        return stale;
+      })
     },
     settings: {
       get(key) {

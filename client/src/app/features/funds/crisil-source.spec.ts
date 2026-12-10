@@ -33,6 +33,8 @@ function report(partial: Partial<CrisilReport> = {}, sourcePartial: Partial<Cris
     matched: 120,
     unmatched: [],
     low_confidence: [],
+    near_misses: [],
+    unused_rankings: [],
     min_score: 0.85,
     source: source(sourcePartial),
     ...partial,

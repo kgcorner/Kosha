@@ -83,6 +83,8 @@ export class ScrapeJob {
 
       const result = {
         funds: funds.length,
+        // Stale funds deleted because the source no longer lists them.
+        funds_removed: this.mutualFundScraper.removed?.length ?? 0,
         ...stocks,
         changes: { added: changes.added, removed: changes.removed }
       };

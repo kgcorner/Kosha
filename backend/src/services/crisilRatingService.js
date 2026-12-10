@@ -48,9 +48,12 @@ const HEADER_ALIASES = {
 };
 
 // Words that describe the share class, not the scheme; dropped before matching.
+// "tax"/"saver": ELSS funds were renamed "… ELSS Tax Saver Fund" (SEBI 2023),
+// and sources disagree on whether they carry it ("Tata ELSS Fund").
 const NOISE_WORDS = new Set([
   "direct", "regular", "plan", "growth", "option", "options", "idcw", "dividend", "payout",
-  "reinvestment", "fund", "scheme", "the", "open", "ended", "an", "of", "g", "dir", "reg"
+  "reinvestment", "fund", "scheme", "the", "open", "ended", "an", "of", "g", "dir", "reg",
+  "tax", "saver"
 ]);
 
 export class CrisilRatingService {
@@ -204,7 +207,7 @@ export class CrisilRatingService {
     }
     const matches = matchFunds(funds, rankings, { ...this.options, overrides: this.loadOverrides() });
     this.repositories.ratings.replaceFundRatings(AGENCY, matches);
-    return summarise(funds, matches);
+    return summarise(funds, matches, rankings);
   }
 
   /** Coverage report for the API: what matched, what didn't, what's shaky. */
@@ -216,7 +219,7 @@ export class CrisilRatingService {
     return {
       rankings: rankings.length,
       rank_dates: [...new Set(rankings.map((row) => row.rank_date).filter(Boolean))].sort(),
-      ...summarise(funds, matches),
+      ...summarise(funds, matches, rankings),
       min_score: this.options.min_score,
       source
     };
@@ -238,7 +241,7 @@ export class CrisilRatingService {
   }
 }
 
-function summarise(funds, matches) {
+function summarise(funds, matches, rankings = null) {
   const byFund = new Map(matches.map((match) => [match.fund_id, match]));
   const unmatched = funds
     .filter((fund) => !byFund.has(fund.id))
@@ -255,7 +258,62 @@ function summarise(funds, matches) {
     funds: funds.length,
     matched: matches.length,
     unmatched,
-    low_confidence: lowConfidence
+    low_confidence: lowConfidence,
+    ...diagnose(funds, matches, rankings)
+  };
+}
+
+/**
+ * Help find name mismatches:
+ *  - near_misses: unmatched funds with the closest CRISIL scheme of the same
+ *    fund house and a compatible category, where the names (after the fund
+ *    house) share a word or one just has extra words ("Focused 30" vs
+ *    "Focused"). Hints only, never applied.
+ *  - unused_rankings: CRISIL rows that matched no fund, excluding Index
+ *    Funds/ETFs (Kosha tracks active funds). A ranked fund missing from both
+ *    lists simply wasn't in the fetched data.
+ */
+function diagnose(funds, matches, rankings) {
+  if (!rankings || rankings.length === 0) return { near_misses: [], unused_rankings: [] };
+  const matchedFunds = new Set(matches.map((match) => match.fund_id));
+  const usedSchemes = new Set(matches.map((match) => match.source_scheme));
+  const candidates = rankings.map((row) => ({
+    row,
+    tokens: nameTokens(row.scheme),
+    categoryTokens: row.category ? categoryTokens(row.category) : null
+  }));
+
+  const nearMisses = [];
+  for (const fund of funds) {
+    if (matchedFunds.has(fund.id)) continue;
+    const tokens = nameTokens(fund.name);
+    const fundCategory = fund.category ? categoryTokens(fund.category) : null;
+    let best = null;
+    for (const candidate of candidates) {
+      if (candidate.tokens[0] !== tokens[0]) continue;
+      if (fundCategory && candidate.categoryTokens && dice(fundCategory, candidate.categoryTokens) < 0.5) continue;
+      if (!sharesSchemeWords(tokens, candidate.tokens)) continue;
+      const score = dice(tokens, candidate.tokens);
+      if (!best || score > best.score) best = { candidate, score };
+    }
+    if (best) {
+      nearMisses.push({
+        fund_id: fund.id,
+        fund_name: fund.name,
+        category: fund.category ?? null,
+        closest_scheme: best.candidate.row.scheme,
+        score: Math.round(best.score * 100) / 100
+      });
+    }
+  }
+
+  const unusedRankings = rankings
+    .filter((row) => !usedSchemes.has(row.scheme) && !/index|etf/i.test(row.category ?? ""))
+    .map((row) => ({ scheme: row.scheme, category: row.category ?? null, plan: row.plan ?? null, rank: row.rank }));
+
+  return {
+    near_misses: nearMisses.sort((a, b) => b.score - a.score),
+    unused_rankings: unusedRankings
   };
 }
 
@@ -351,6 +409,16 @@ export function nameScore(left, right) {
   return dice(restLeft, restRight);
 }
 
+/** After the shared leading words: a common word, or one side is just longer. */
+function sharesSchemeWords(left, right) {
+  let shared = 0;
+  while (shared < left.length && shared < right.length && left[shared] === right[shared]) shared += 1;
+  const restLeft = left.slice(shared);
+  const restRight = right.slice(shared);
+  if (restLeft.length === 0 || restRight.length === 0) return shared > 1;
+  return restLeft.some((token) => restRight.includes(token));
+}
+
 /** Sørensen–Dice over unique tokens: 1 for identical sets, 0 for disjoint. */
 export function dice(left, right) {
   const a = new Set(left);
@@ -379,7 +447,10 @@ function categoryTokens(category) {
 function baseText(value) {
   return String(value ?? "")
     .toLowerCase()
-    .replace(/\((?:formerly|erstwhile)[^)]*\)/g, " ")
+    // Former-name notes, closed or not: "(erstwhile Bluechip Fund)",
+    // "(erstwhile Bluechip Fund" (truncated), "( Formerly Know as …", "formerly known as …".
+    .replace(/\(\s*(?:formerly|erstwhile)\b[^)]*(?:\)|$)/g, " ")
+    .replace(/\b(?:formerly|erstwhile)\b.*$/, " ")
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     // "mid cap" / "mid-cap" / "midcap" all become one token.

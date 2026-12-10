@@ -70,6 +70,16 @@ try {
       console.log(`  ${row.score}  ${row.fund_name}  ->  ${row.matched_scheme}`);
     }
   }
+  if (result.near_misses?.length > 0) {
+    console.log("\nClosest CRISIL name for unmatched funds (possible renames; add to config/crisil.overrides.json if right):");
+    for (const row of result.near_misses) {
+      console.log(`  ${row.score}  ${row.fund_name}  ~  ${row.closest_scheme}`);
+    }
+  }
+  if (result.unused_rankings?.length > 0) {
+    console.log(`\nCRISIL rankings that matched no tracked fund (${result.unused_rankings.length}, index funds/ETFs excluded):`);
+    for (const row of result.unused_rankings) console.log(`  [${row.category ?? "-"}] ${row.scheme} (rank ${row.rank})`);
+  }
   if (result.unmatched.length > 0) {
     console.log("\nNo CRISIL rank found (unranked by CRISIL, or add to config/crisil.overrides.json):");
     for (const fund of result.unmatched) console.log(`  [${fund.category ?? "-"}] ${fund.name}`);

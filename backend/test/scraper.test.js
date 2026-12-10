@@ -444,3 +444,53 @@ test("migrating an existing database backfills the per-fund weight stats", () =>
   }
 });
 
+
+test("fund discovery removes funds the source no longer lists, and their holdings", async () => {
+  const { createDatabase } = await import("../src/db/database.js");
+  const { createRepositories } = await import("../src/db/repositories.js");
+  const db = createDatabase(":memory:");
+  const repositories = createRepositories(db);
+
+  // Earlier runs: an old portfolio ID for the same fund, a fund in a category
+  // that now returns nothing, and a fund in a category no longer configured.
+  const old = repositories.funds.upsert({ name: "Groww Small Cap Fund", url: "fd://portfolios/111", category: "Small Cap" });
+  repositories.funds.upsert({ name: "Some Mid Cap Fund", url: "fd://portfolios/222", category: "Mid Cap" });
+  repositories.funds.upsert({ name: "Some Thematic Fund", url: "fd://portfolios/333", category: "Thematic" });
+  repositories.holdings.replaceFundHoldings(old.id, [{ name: "ABC Ltd", url: null, weightPercentage: 2 }]);
+
+  const listings = {
+    "fd://small": [{ name: "Groww Small Cap Fund", url: "fd://portfolios/999" }],
+    "fd://mid": []
+  };
+  const configuration = {
+    categories: [
+      { name: "Small Cap", url: "fd://small" },
+      { name: "Mid Cap", url: "fd://mid" }
+    ]
+  };
+  const sourceRegistry = {
+    resolve: () => ({ requiresBrowser: false, discoverFunds: async (_page, options) => listings[options.category_url] })
+  };
+
+  const scraper = new MutualFundScraper({ configuration, sourceRegistry, fundRepository: repositories.funds });
+  await scraper.run();
+
+  const names = repositories.funds.list().map((fund) => `${fund.category}:${fund.url}`).sort();
+  assert.deepEqual(names, [
+    "Mid Cap:fd://portfolios/222", // its category returned nothing: kept
+    "Small Cap:fd://portfolios/999",
+    "Thematic:fd://portfolios/333" // category not configured: kept
+  ]);
+  assert.deepEqual(scraper.removed.map((fund) => fund.url), ["fd://portfolios/111"]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM fund_holdings WHERE fund_id = ?").get(old.id).n, 0);
+
+  // A limited (test) run never removes anything.
+  const limited = new MutualFundScraper({
+    configuration: { ...configuration, scrape: { fund_limit: 1 } },
+    sourceRegistry: { resolve: () => ({ requiresBrowser: false, discoverFunds: async () => [{ name: "X Fund", url: "fd://portfolios/x" }] }) },
+    fundRepository: repositories.funds
+  });
+  await limited.run();
+  assert.equal(limited.removed.length, 0);
+  assert.ok(repositories.funds.list().some((fund) => fund.url === "fd://portfolios/999"));
+});

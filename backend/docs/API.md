@@ -469,6 +469,8 @@ How well the stored CRISIL rankings map to tracked funds, and whether CRISIL's r
 
 When `needs_attention` is `true`, the Funds page asks for a new URL or a JSON upload. Stored rankings are always kept after a failed fetch.
 
+`near_misses` lists unmatched funds with a similar CRISIL name from the same fund house and category (`{ fund_id, fund_name, category, closest_scheme, score }`), usually renames worth adding to the overrides file. `unused_rankings` lists CRISIL rows that matched no fund, excluding index funds/ETFs (`{ scheme, category, plan, rank }`).
+
 `unmatched` funds are either unranked by CRISIL (too young, or a category CRISIL doesn't rank) or named differently; map the latter in `config/crisil.overrides.json` (`"Kosha fund name": "CRISIL scheme name"`, or `null` to leave a fund unranked). `low_confidence` lists automatic matches with a name score under 0.95, which are worth a quick look.
 
 **Errors:** `503` when ratings aren't configured.
@@ -570,6 +572,7 @@ Poll one job until `status` is `completed` or `failed`.
     "funds": 476,
     "stocks": 1292,
     "stock_metrics": 0,
+    "funds_removed": 0,
     "changes": { "added": 4745, "removed": 0 }
   },
   "error": null,
