@@ -3,7 +3,7 @@
     <h1 class="page-heading">Sell signals</h1>
     <p class="page-subtitle">
       When funds in a category you follow stop holding a stock, it shows up here as a stock to
-      review for selling.
+      review for selling. Follow the categories that match what you invest in.
     </p>
   </div>
   <div class="page-head__actions">
@@ -11,25 +11,19 @@
   </div>
 </header>
 
-@if (state() === 'success' || state() === 'empty') {
-  <div class="toolbar">
-    <label class="toggle">
-      <input type="checkbox" [checked]="hideEmpty()" (change)="toggleHideEmpty()" />
-      <span>Hide categories with no changes</span>
-    </label>
-  </div>
-}
-
 @switch (state()) {
   @case ('loading') {
-    <div class="cards" aria-busy="true">
-      @for (placeholder of [1, 2, 3]; track placeholder) {
-        <section class="card signal-card">
-          <span class="skeleton skeleton--title"></span>
-          <span class="skeleton"></span>
-          <span class="skeleton"></span>
-        </section>
-      }
+    <div class="layout" aria-busy="true">
+      <div class="card categories">
+        @for (placeholder of [1, 2, 3, 4]; track placeholder) {
+          <span class="skeleton skeleton--row"></span>
+        }
+      </div>
+      <div class="card detail">
+        <span class="skeleton skeleton--title"></span>
+        <span class="skeleton"></span>
+        <span class="skeleton"></span>
+      </div>
     </div>
   }
 
@@ -43,7 +37,7 @@
 
   @case ('empty') {
     <section class="card state">
-      <p class="state__title">No categories to follow yet</p>
+      <p class="state__title">No categories yet</p>
       <p class="state__message">
         Categories are discovered from tracked funds. Run a scrape to populate them.
       </p>
@@ -52,93 +46,209 @@
   }
 
   @default {
-    @if (totalRemoved() > 0 || totalAdded() > 0) {
-      <div class="summary card" role="status">
-        <div class="summary__item" [class.summary__item--alert]="totalRemoved() > 0">
-          <span class="summary__value num">{{ totalRemoved() }} removed</span>
-          <span class="summary__label">stocks to review for selling</span>
-        </div>
-        <div class="summary__item">
-          <span class="summary__value summary__value--quiet num">{{ totalAdded() }} added</span>
-          <span class="summary__label">new holdings, for information</span>
-        </div>
-        <p class="summary__scope">Across the categories you follow, since the previous run.</p>
+    <div class="summary card" role="status">
+      <div class="summary__item" [class.summary__item--alert]="totalRemoved() > 0">
+        <span class="summary__value num">{{ totalRemoved() }} removed</span>
+        <span class="summary__label">stocks to review for selling</span>
       </div>
-    }
+      <div class="summary__item">
+        <span class="summary__value summary__value--quiet num">{{ totalAdded() }} added</span>
+        <span class="summary__label">new holdings, for information</span>
+      </div>
+      <p class="summary__scope">
+        Following {{ followedCount() }} of {{ results().length }} categories, since each one’s
+        previous run.
+      </p>
+    </div>
 
-    <div class="cards">
-      @for (result of visibleResults(); track result.category) {
-        @if (isVisible(result)) {
-          <section class="card signal-card">
-            <header class="signal-card__head">
-              <h2 class="signal-card__title">{{ result.category }}</h2>
+    <div class="layout">
+      <nav class="card categories" aria-label="Categories">
+        <div class="categories__head">
+          <h2 class="categories__title">Categories</h2>
+          <label class="toggle">
+            <input type="checkbox" [checked]="hideEmpty()" (change)="toggleHideEmpty()" />
+            <span>Only with changes</span>
+          </label>
+        </div>
 
-              @if (result.changes; as changes) {
-                @if (hasHistory(result)) {
-                  <p class="signal-card__meta text-muted">
-                    Run #{{ changes.run_id }} · {{ timestamp(changes.run_at) }}
-                  </p>
-                }
-              }
-
+        <ul class="categories__list">
+          @for (result of listedResults(); track result.category) {
+            <li
+              class="category"
+              [class.category--selected]="selected()?.category === result.category"
+              [class.category--unfollowed]="!isFollowed(result.category)"
+            >
+              <button
+                type="button"
+                class="category__pick"
+                [attr.aria-current]="selected()?.category === result.category ? 'true' : null"
+                (click)="select(result.category)"
+              >
+                <span class="category__name">{{ result.category }}</span>
+                <span class="category__counts">
+                  @if (result.error) {
+                    <span class="badge badge--warn">Failed</span>
+                  } @else {
+                    <span
+                      class="count"
+                      [class.count--alert]="removedCount(result) > 0"
+                      [attr.aria-label]="removedCount(result) + ' removed'"
+                      >▼ {{ removedCount(result) }}</span
+                    >
+                    <span class="count" [attr.aria-label]="addedCount(result) + ' added'"
+                      >▲ {{ addedCount(result) }}</span
+                    >
+                  }
+                </span>
+              </button>
               <button
                 type="button"
                 class="follow"
                 [attr.aria-pressed]="isFollowed(result.category)"
+                [attr.aria-label]="
+                  (isFollowed(result.category) ? 'Unfollow ' : 'Follow ') + result.category
+                "
                 (click)="toggleFollowed(result.category)"
               >
-                @if (isFollowed(result.category)) {
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
-                  </svg>
-                }
                 {{ isFollowed(result.category) ? 'Following' : 'Follow' }}
               </button>
-            </header>
+            </li>
+          } @empty {
+            <li class="categories__none">No category has changes in its latest run.</li>
+          }
+        </ul>
+      </nav>
 
-            @if (result.error) {
-              <p class="signal-card__inline-error" role="alert">
-                {{ result.category }}: {{ result.error }}
-              </p>
-            } @else if (!hasHistory(result)) {
-              <p class="signal-card__none">No changes recorded for this category.</p>
-            } @else if (isEmptyResult(result)) {
-              <p class="signal-card__none">No changes recorded in the latest run.</p>
-            } @else {
-              @if (result.changes?.removed?.length) {
-                <div class="signal-group signal-group--sell">
-                  <h3 class="signal-group__title">
-                    <span aria-hidden="true">▼</span> Sell signals (removed)
-                  </h3>
-                  <ul class="signal-group__list">
-                    @for (change of result.changes?.removed; track change.stock_id) {
-                      <li class="signal signal--sell">
-                        <span class="signal__name">{{ change.name }}</span>
-                        <span class="signal__note">
-                          was removed from {{ result.category }} — consider selling
-                        </span>
-                      </li>
-                    }
-                  </ul>
-                </div>
+      @if (selected(); as result) {
+        <section class="card detail" [attr.aria-label]="result.category + ' changes'">
+          <header class="detail__head">
+            <div>
+              <h2 class="detail__title">{{ result.category }}</h2>
+              @if (result.changes; as changes) {
+                @if (hasHistory(result)) {
+                  <p class="detail__meta">
+                    Run #{{ changes.run_id }}, {{ timestamp(changes.run_at) }}
+                  </p>
+                }
               }
+            </div>
+            @if (!isFollowed(result.category)) {
+              <p class="detail__unfollowed">
+                Not followed, so these changes aren’t counted as sell signals.
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  (click)="toggleFollowed(result.category)"
+                >
+                  Follow {{ result.category }}
+                </button>
+              </p>
+            }
+          </header>
 
-              @if (result.changes?.added?.length) {
-                <details class="added">
-                  <summary class="added__summary">
-                    <span>Added (informational)</span>
-                    <span class="added__count num">{{ result.changes?.added?.length }}</span>
-                  </summary>
-                  <ul class="added__list">
-                    @for (change of result.changes?.added; track change.stock_id) {
-                      <li>{{ change.name }}</li>
-                    }
-                  </ul>
-                </details>
+          @if (result.error) {
+            <p class="detail__error" role="alert">{{ result.category }}: {{ result.error }}</p>
+          } @else if (!hasHistory(result)) {
+            <p class="detail__none">No changes recorded for this category.</p>
+          } @else if (!hasChanges(result)) {
+            <p class="detail__none">No changes recorded in the latest run.</p>
+          } @else {
+            <div class="tabs" role="tablist" aria-label="Change type">
+              <button
+                type="button"
+                role="tab"
+                class="tab tab--sell"
+                [class.tab--alert]="removedCount(result) > 0"
+                [attr.aria-selected]="tab() === 'removed'"
+                (click)="setTab('removed')"
+              >
+                Removed <span class="tab__count num">{{ removedCount(result) }}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="tab"
+                [attr.aria-selected]="tab() === 'added'"
+                (click)="setTab('added')"
+              >
+                Added <span class="tab__count num">{{ addedCount(result) }}</span>
+              </button>
+            </div>
+
+            <p class="detail__explain">
+              @if (tab() === 'removed') {
+                Funds in {{ result.category }} stopped holding these stocks. If you hold one,
+                consider selling.
+              } @else {
+                Funds in {{ result.category }} started holding these stocks. For information only.
+              }
+            </p>
+
+            @if ((tab() === 'removed' ? removedCount(result) : addedCount(result)) === 0) {
+              <p class="detail__none">
+                {{
+                  tab() === 'removed'
+                    ? 'Nothing was removed in the latest run.'
+                    : 'Nothing was added in the latest run.'
+                }}
+              </p>
+            } @else {
+              <label class="field field--grow detail__search">
+                <span class="visually-hidden">Search stocks</span>
+                <input
+                  type="search"
+                  class="field__input"
+                  placeholder="Search stocks"
+                  [value]="search()"
+                  (input)="onSearch($any($event.target).value)"
+                />
+              </label>
+
+              @if (tabItems().length === 0) {
+                <p class="detail__none">No stock matches “{{ search() }}”.</p>
+              } @else {
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <caption class="visually-hidden">
+                      {{
+                        tab() === 'removed' ? 'Removed from ' : 'Added to '
+                      }}{{
+                        result.category
+                      }}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" class="num row-num">#</th>
+                        <th scope="col">Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (item of pagedItems(); track item.stock_id; let i = $index) {
+                        <tr>
+                          <td class="num row-num">{{ firstNumber() + i }}</td>
+                          <td>
+                            <a
+                              class="stock-link"
+                              [class.stock-link--sell]="tab() === 'removed'"
+                              [routerLink]="['/stock', item.stock_id]"
+                              >{{ item.name }}</a
+                            >
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <app-pager
+                  [total]="tabItems().length"
+                  noun="stocks"
+                  [(page)]="page"
+                  [(pageSize)]="pageSize"
+                />
               }
             }
-          </section>
-        }
+          }
+        </section>
       }
     </div>
   }

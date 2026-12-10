@@ -163,6 +163,17 @@ describe('StockDetail', () => {
     return fixture;
   }
 
+  function openTab(fixture: { nativeElement: unknown; detectChanges(): void }, label: string) {
+    const tab = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    ].find((button) => button.textContent?.includes(label));
+    if (!tab) {
+      throw new Error(`No tab "${label}"`);
+    }
+    tab.click();
+    fixture.detectChanges();
+  }
+
   function create(stockId = '7') {
     const fixture = TestBed.createComponent(StockDetail);
     fixture.componentRef.setInput('stockId', stockId);
@@ -176,15 +187,58 @@ describe('StockDetail', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const host = fixture.nativeElement as HTMLElement;
+    const text = host.textContent ?? '';
     expect(text).toContain('Karur Vysya Bank Ltd.');
     expect(text).toContain('ISIN INE036D01028');
-    expect(text).toContain('Alpha Small Cap Fund');
-    expect(text).toContain('1 / 4');
-    expect(text).toContain('25%');
-    expect(text).toContain('Removed from');
+    // Analysis (AI + fundamentals) is the first tab.
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
+      'Analysis',
+    );
     expect(text).toContain('Fetch fundamentals');
+
+    openTab(fixture, 'Fund holdings');
+    expect(host.textContent).toContain('Alpha Small Cap Fund');
+    expect(host.textContent).toContain('Showing 1–2 of 2 funds');
+
+    openTab(fixture, 'Categories');
+    expect(host.textContent).toContain('1 / 4');
+    expect(host.textContent).toContain('25%');
+    expect(host.textContent).toContain('Removed from');
     http.expectNone((request) => request.url.includes('/fundamentals'));
+  });
+
+  it('searches, filters and pages the fund holdings', async () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({
+      ...detail().holdings[0],
+      fund_id: index + 1,
+      fund_name: `Fund ${String(index + 1).padStart(2, '0')}`,
+      category: index % 2 === 0 ? 'Small Cap' : 'Flexi Cap',
+    }));
+    const fixture = create();
+    http.expectOne('/api/stocks/7').flush({ ...detail(), holdings: many });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    openTab(fixture, 'Fund holdings');
+
+    const host = fixture.nativeElement as HTMLElement;
+    const rows = () =>
+      [...host.querySelectorAll('tbody tr .holding-fund')].map((cell) => cell.textContent?.trim());
+    expect(rows().length).toBe(25);
+    expect(host.textContent).toContain('Showing 1–25 of 30 funds');
+
+    const category = host.querySelector('.holdings-toolbar select') as HTMLSelectElement;
+    category.value = 'Flexi Cap';
+    category.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(rows().length).toBe(15);
+
+    const search = host.querySelector('.holdings-toolbar input') as HTMLInputElement;
+    search.value = 'fund 04';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(rows()).toEqual(['Fund 04']);
+    expect(host.querySelector('tbody .row-num')?.textContent?.trim()).toBe('1');
   });
 
   it('fetches fundamentals on click and shows sections, freshness and provider errors', async () => {

@@ -340,6 +340,39 @@ a {
   }
 }
 
+.field--grow {
+  flex: 1 1 16rem;
+
+  .field__input {
+    width: 100%;
+  }
+}
+
+.field__input--narrow {
+  min-width: 8.5rem;
+}
+
+// One line of context under a filter bar (coverage, warnings).
+.list-note {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+
+  &--warn {
+    margin-inline-start: 0.5rem;
+    color: var(--warning);
+  }
+}
+
+// Row-number column: narrow, muted, so counts are visible without shouting.
+table.data-table .row-num {
+  width: 1%;
+  padding-inline-end: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
 // Sortable column header.
 .sort {
   display: inline-flex;
@@ -357,6 +390,58 @@ a {
   &:hover {
     color: var(--text-strong);
   }
+}
+
+// In-page tabs, underlined like the main nav.
+.tabs {
+  display: flex;
+  gap: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.1rem 0.6rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  cursor: pointer;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+  }
+
+  &:hover {
+    color: var(--text-strong);
+  }
+
+  &[aria-selected='true'] {
+    color: var(--text-strong);
+
+    &::after {
+      background: var(--accent);
+    }
+  }
+
+
+  &__count {
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    box-shadow: inset 0 0 0 1px var(--border);
+    font-size: 0.75rem;
+  }
+
 }
 
 // ---------------------------------------------------------------------------

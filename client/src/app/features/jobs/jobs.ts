@@ -9,8 +9,10 @@ import { formatTimestamp } from '../../core/format-timestamp';
 import { JobMonitorService } from '../../core/job-monitor';
 import { LoadState } from '../../core/models/load-state';
 import { ScrapeJob, ScrapeStage } from '../../core/models/scrape-job';
+import { Pager, pageSlice } from '../../shared/pager/pager';
 
-export const JOB_HISTORY_LIMIT = 20;
+/** Jobs loaded for the history list (the API's maximum); shown 10 per page. */
+export const JOB_HISTORY_LIMIT = 100;
 
 const STAGE_LABELS: Record<ScrapeStage, string> = {
   discovering_funds: 'Discovering funds',
@@ -23,6 +25,7 @@ const STAGE_LABELS: Record<ScrapeStage, string> = {
 
 @Component({
   selector: 'app-jobs',
+  imports: [Pager],
   templateUrl: './jobs.html',
   styleUrl: './jobs.scss',
 })
@@ -36,6 +39,11 @@ export class Jobs implements OnInit {
 
   protected readonly historyState = signal<LoadState>('idle');
   protected readonly history = signal<ScrapeJob[]>([]);
+  protected readonly historyPage = signal(1);
+  protected readonly historyPageSize = signal(10);
+  protected readonly pagedHistory = computed(() =>
+    pageSlice(this.history(), this.historyPage(), this.historyPageSize()),
+  );
   protected readonly historyError = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
   protected readonly starting = signal(false);

@@ -1,0 +1,45 @@
+<nav class="pager" [attr.aria-label]="'Pages of ' + noun()">
+  <p class="pager__count" aria-live="polite">
+    @if (total() === 0) {
+      No {{ noun() }}
+    } @else {
+      Showing <strong class="num">{{ first() }}–{{ last() }}</strong> of
+      <strong class="num">{{ total() }}</strong> {{ noun() }}
+    }
+  </p>
+
+  @if (total() > pageSizes()[0]) {
+    <label class="pager__size">
+      <span>Rows</span>
+      <select [value]="pageSize()" (change)="changeSize($any($event.target).value)">
+        @for (size of pageSizes(); track size) {
+          <option [value]="size">{{ size }}</option>
+        }
+      </select>
+    </label>
+  }
+
+  @if (pageCount() > 1) {
+    <div class="pager__nav">
+      <button
+        type="button"
+        class="btn"
+        [disabled]="current() <= 1"
+        (click)="go(current() - 1)"
+        aria-label="Previous page"
+      >
+        Previous
+      </button>
+      <span class="pager__page num">Page {{ current() }} of {{ pageCount() }}</span>
+      <button
+        type="button"
+        class="btn"
+        [disabled]="current() >= pageCount()"
+        (click)="go(current() + 1)"
+        aria-label="Next page"
+      >
+        Next
+      </button>
+    </div>
+  }
+</nav>

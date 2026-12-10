@@ -130,3 +130,9 @@
   font-size: 1.15rem;
   margin: 0 0 0.75rem;
 }
+
+// Long error messages wrap instead of stretching the table.
+.job-error {
+  max-width: 28rem;
+  overflow-wrap: anywhere;
+}

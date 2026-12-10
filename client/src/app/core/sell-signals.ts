@@ -42,10 +42,15 @@ export class SellSignalsService {
    */
   readonly fundCounts = this.fundCountsState.asReadonly();
 
+  /** Results for followed categories only: these drive totals and leaderboard badges. */
+  readonly followedResults = computed(() =>
+    this.resultsState().filter((result) => this.followedState().has(result.category)),
+  );
+
   /** Stock names currently flagged as removed — drives leaderboard badges. */
   readonly removedNames = computed(() => {
     const names = new Set<string>();
-    for (const result of this.resultsState()) {
+    for (const result of this.followedResults()) {
       for (const change of result.changes?.removed ?? []) {
         names.add(normalizeName(change.name));
       }
@@ -54,11 +59,11 @@ export class SellSignalsService {
   });
 
   readonly totalRemoved = computed(() =>
-    this.resultsState().reduce((sum, result) => sum + (result.changes?.removed.length ?? 0), 0),
+    this.followedResults().reduce((sum, result) => sum + (result.changes?.removed.length ?? 0), 0),
   );
 
   readonly totalAdded = computed(() =>
-    this.resultsState().reduce((sum, result) => sum + (result.changes?.added.length ?? 0), 0),
+    this.followedResults().reduce((sum, result) => sum + (result.changes?.added.length ?? 0), 0),
   );
 
   /** True when any loaded category has a recorded run with changes. */
@@ -118,11 +123,13 @@ export class SellSignalsService {
   }
 
   /**
-   * Fetch changes for the followed categories. A single category failure is
-   * captured inline (not thrown) so one bad card never blanks the whole page.
+   * Fetch changes for every category, followed or not, so an unfollowed
+   * category can still be viewed and followed again. Totals and badges only
+   * count followed ones (`followedResults`). A single category failure is
+   * captured inline (not thrown) so one bad category never blanks the page.
    */
   loadChanges(): Observable<CategoryChangesResult[]> {
-    const categories = this.categories().filter((category) => this.isFollowed(category));
+    const categories = this.categories();
     if (categories.length === 0) {
       this.resultsState.set([]);
       return of([]);
