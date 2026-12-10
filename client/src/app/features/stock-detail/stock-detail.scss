@@ -3,19 +3,32 @@
 }
 
 .back-link {
-  display: inline-block;
-  margin-bottom: 0.75rem;
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-bottom: 1rem;
+  color: var(--text-muted);
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 
   &:hover {
-    text-decoration: underline;
+    color: var(--accent);
   }
 }
 
 .stock-header {
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 
   &__meta {
     display: flex;
@@ -24,18 +37,34 @@
   }
 }
 
+// One summary strip; the consensus figure leads in gold, the rest follow.
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+  grid-template-columns: minmax(15rem, 1.6fr) repeat(auto-fit, minmax(8.5rem, 1fr));
+  margin-bottom: 1.25rem;
+  overflow: hidden;
 }
 
 .stat {
-  padding: 0.85rem 1rem;
+  padding: 1rem 1.15rem;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 0.25rem;
+  border-inline-start: 1px solid var(--border);
+
+  &:first-child {
+    border-inline-start: 0;
+  }
+
+  &--lead {
+    background: var(--gold-soft);
+
+    .stat__value {
+      font-size: 2rem;
+      line-height: 1.1;
+    }
+  }
 
   &__label {
     font-size: 0.8rem;
@@ -43,20 +72,52 @@
   }
 
   &__value {
-    font-size: 1.4rem;
-    font-weight: 600;
+    font-size: 1.35rem;
+    font-weight: 740;
+    letter-spacing: -0.02em;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
 
     &--sm {
-      font-size: 1rem;
+      font-size: 1.05rem;
+      white-space: nowrap;
+    }
+  }
+
+  &__of {
+    margin-inline-start: 0.3rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--gold-strong);
+  }
+
+  &__meter {
+    display: block;
+    margin-top: 0.4rem;
+    background: color-mix(in srgb, var(--gold) 18%, var(--surface));
+  }
+}
+
+@media (max-width: 720px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .stat {
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+
+    &--lead {
+      grid-column: 1 / -1;
+      border-top: 0;
     }
   }
 }
 
 .section {
-  margin-bottom: 1rem;
-  padding: 1.1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  padding: 1.25rem 1.4rem;
 
   // Tables inside a card don't need a second card shadow.
   .table-wrap {
@@ -65,7 +126,8 @@
 
   &__title {
     margin: 0 0 0.25rem;
-    font-size: 1.05rem;
+    font-size: 1.15rem;
+    font-weight: 720;
     color: var(--text-strong);
   }
 
@@ -82,13 +144,14 @@
   width: 8rem;
   height: 0.5rem;
   border-radius: 999px;
-  background: var(--surface-muted);
+  background: var(--gold-track);
   overflow: hidden;
 
   &__fill {
     display: block;
     height: 100%;
-    background: var(--accent);
+    border-radius: inherit;
+    background: var(--gold);
   }
 
   &__label {
@@ -101,10 +164,32 @@
 
 .changes {
   list-style: none;
-  margin: 0;
+  margin: 0.5rem 0 0;
   padding: 0;
   display: grid;
-  gap: 0.4rem;
+  gap: 0.5rem;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+  }
+
+  &__category {
+    font-weight: 650;
+    color: var(--text-strong);
+  }
+}
+
+.holding-fund {
+  font-weight: 550;
+  color: var(--text-strong);
+}
+
+.show-all {
+  margin-top: 0.75rem;
 }
 
 .fundamentals {

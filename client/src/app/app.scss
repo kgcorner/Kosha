@@ -7,71 +7,84 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(6px);
+  backdrop-filter: saturate(1.4) blur(8px);
 
   &__inner {
     display: flex;
-    align-items: center;
-    gap: 1.25rem;
-    flex-wrap: wrap;
-    max-width: 1200px;
+    align-items: stretch;
+    gap: 2rem;
+    max-width: 1240px;
+    min-height: 3.75rem;
     margin: 0 auto;
-    padding: 0.75rem 1rem;
+    padding: 0 1.25rem;
   }
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
   text-decoration: none;
   color: var(--text-strong);
-  font-weight: 700;
-  letter-spacing: -0.01em;
 
   &__mark {
     display: grid;
     place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.6rem;
-    background: var(--accent);
-    color: #fff;
-    font-size: 1.1rem;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 0.55rem;
+    background: var(--ink);
+    color: #f3d9a4;
+    font-size: 1.15rem;
+    font-weight: 600;
   }
 
   &__name {
-    font-size: 1.15rem;
+    font-size: 1.2rem;
+    font-weight: 780;
+    letter-spacing: -0.03em;
   }
 }
 
+// Tabs: the active page is underlined, so the header stays calm.
 .nav {
   display: flex;
+  align-items: stretch;
   gap: 0.25rem;
-  flex-wrap: wrap;
   margin-inline-end: auto;
 
   &__link {
-    padding: 0.4rem 0.75rem;
-    border-radius: 999px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.75rem;
     color: var(--text-muted);
     text-decoration: none;
-    font-size: 0.9rem;
-    font-weight: 500;
-    transition:
-      background-color 0.15s ease,
-      color 0.15s ease;
+    font-size: 0.92rem;
+    font-weight: 600;
+    transition: color 0.15s ease;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 0.75rem -1px;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: transparent;
+    }
 
     &:hover {
-      background: var(--surface-muted);
       color: var(--text-strong);
     }
 
     &--active {
-      background: color-mix(in srgb, var(--accent) 14%, transparent);
-      color: var(--accent-strong);
+      color: var(--text-strong);
+
+      &::after {
+        background: var(--accent);
+      }
     }
   }
 }
@@ -79,12 +92,14 @@
 .scrape-indicator {
   display: inline-flex;
   align-items: center;
+  align-self: center;
   gap: 0.5rem;
-  padding: 0.35rem 0.75rem;
+  padding: 0.3rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface-muted);
+  background: var(--surface);
   font-size: 0.82rem;
+  font-weight: 500;
   color: var(--text-muted);
   max-width: 100%;
 
@@ -95,14 +110,14 @@
   }
 
   &__dot {
-    width: 0.55rem;
-    height: 0.55rem;
+    width: 0.5rem;
+    height: 0.5rem;
     border-radius: 50%;
     background: var(--text-muted);
     flex: none;
 
     &--idle {
-      background: var(--text-muted);
+      background: var(--border-strong);
     }
 
     &--running {
@@ -121,9 +136,45 @@
 }
 
 .shell-main {
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 2rem 1.25rem 4rem;
+}
+
+// Narrow screens: brand + status on one line, tabs scroll underneath.
+@media (max-width: 720px) {
+  .shell-header__inner {
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    padding: 0 1rem;
+  }
+
+  .brand {
+    min-height: 3.25rem;
+  }
+
+  .scrape-indicator {
+    margin-inline-start: auto;
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0 -1rem;
+    padding: 0 0.25rem;
+    overflow-x: auto;
+    border-top: 1px solid var(--border);
+    scrollbar-width: none;
+
+    &__link {
+      min-height: 2.75rem;
+      white-space: nowrap;
+    }
+  }
+
+  .shell-main {
+    padding: 1.25rem 1rem 3rem;
+  }
 }
 
 @keyframes pulse {

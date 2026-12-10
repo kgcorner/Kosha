@@ -1,9 +1,13 @@
-<h1 class="page-heading">Consensus leaderboard</h1>
-<p class="page-subtitle">
-  Stocks held by the most mutual funds. Consensus counts distinct funds; weight is the average
-  allocation per holding fund (with its min–max range). Filter by category to rank within “Large
-  Cap”, “Small Cap” and the rest.
-</p>
+<header class="page-head">
+  <div class="page-head__text">
+    <h1 class="page-heading">Consensus leaderboard</h1>
+    <p class="page-subtitle">
+      Stocks that the most actively managed mutual funds hold. The gold bar is the share of tracked
+      funds holding each stock; weight is what an average holding fund allocates to it. Pick a
+      category to rank within it.
+    </p>
+  </div>
+</header>
 
 <div class="toolbar">
   <label class="field">
@@ -31,8 +35,8 @@
     </select>
   </label>
 
-  <label class="field">
-    <span class="field__label">Page size</span>
+  <label class="field field--narrow">
+    <span class="field__label">Rows</span>
     <select
       class="field__input"
       [value]="pageSize()"
@@ -58,15 +62,16 @@
           <tr>
             <th scope="col">Rank</th>
             <th scope="col">Stock</th>
-            <th scope="col">Consensus</th>
-            <th scope="col">Weight</th>
+            <th scope="col">Funds holding</th>
+            <th scope="col" class="num">Avg weight</th>
+            <th scope="col" class="num">Price</th>
             <th scope="col">Last analyzed</th>
           </tr>
         </thead>
         <tbody>
           @for (placeholder of [1, 2, 3, 4, 5]; track placeholder) {
             <tr>
-              @for (cell of [1, 2, 3, 4, 5]; track cell) {
+              @for (cell of [1, 2, 3, 4, 5, 6]; track cell) {
                 <td><span class="skeleton"></span></td>
               }
             </tr>
@@ -100,7 +105,7 @@
       </section>
     } @else {
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table leaderboard">
           <caption class="visually-hidden">
             Consensus leaderboard, page
             {{
@@ -118,61 +123,98 @@
                 </button>
               </th>
               <th scope="col">Stock</th>
-              <th scope="col">Price</th>
               <th scope="col">
                 <button type="button" class="sort" (click)="setSort('consensus')">
-                  Consensus
+                  Funds holding
                   @if (sortKey() === 'consensus') {
                     <span aria-hidden="true">{{ sortDir() === 'asc' ? '▲' : '▼' }}</span>
                   }
                 </button>
               </th>
-              <th scope="col">Weight (avg · range)</th>
-              <th scope="col">Last analyzed</th>
+              <th scope="col" class="num">Avg weight</th>
+              <th scope="col" class="num">Price</th>
+              <th scope="col" class="col-analyzed">Last analyzed</th>
             </tr>
           </thead>
           <tbody>
             @for (row of visibleRows(); track row.stock_id) {
               <tr [class.row--expanded]="isExpanded(row)">
-                <td class="num">{{ row.rank }}</td>
                 <td>
-                  <button
-                    type="button"
-                    class="stock-toggle"
-                    [attr.aria-expanded]="isExpanded(row)"
-                    [attr.aria-label]="(isExpanded(row) ? 'Collapse ' : 'Expand ') + row.name"
-                    (click)="toggleExpanded(row)"
-                  >
-                    <span class="stock-toggle__caret" aria-hidden="true">
-                      {{ isExpanded(row) ? '▾' : '▸' }}
-                    </span>
-                  </button>
-                  <a class="stock-name-link" [routerLink]="['/stock', row.stock_id]">{{
-                    row.name
-                  }}</a>
-                  @if (row.categories.length > 0) {
-                    <span class="badge badge--muted">{{ row.categories.join(' · ') }}</span>
-                  }
-                  @if (row.stock_url) {
-                    <a
-                      class="stock-link"
-                      [href]="row.stock_url"
-                      target="_blank"
-                      rel="noopener"
-                      title="Open the stock's Groww detail page"
-                      >source</a
+                  <span class="rank num" [class.rank--top]="row.rank <= 3">{{ row.rank }}</span>
+                </td>
+                <td class="stock-cell">
+                  <div class="stock-cell__line">
+                    <button
+                      type="button"
+                      class="stock-toggle"
+                      [attr.aria-expanded]="isExpanded(row)"
+                      [attr.aria-label]="(isExpanded(row) ? 'Collapse ' : 'Expand ') + row.name"
+                      (click)="toggleExpanded(row)"
                     >
+                      <svg class="stock-toggle__caret" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M6 3.5 10.5 8 6 12.5" />
+                      </svg>
+                    </button>
+                    <a class="stock-name-link" [routerLink]="['/stock', row.stock_id]">{{
+                      row.name
+                    }}</a>
+                    @if (isSellSignal(row)) {
+                      <span class="badge badge--sell">
+                        <span aria-hidden="true">▼</span> Sell signal
+                      </span>
+                    }
+                    @if (row.stock_url) {
+                      <a
+                        class="stock-link"
+                        [href]="row.stock_url"
+                        target="_blank"
+                        rel="noopener"
+                        title="Open the stock's source page"
+                        >Source</a
+                      >
+                    }
+                  </div>
+                  @if (row.categories.length > 0) {
+                    <div class="chips stock-cell__chips" [attr.title]="row.categories.join(', ')">
+                      @for (name of shownCategories(row); track name) {
+                        <span class="chip">{{ name }}</span>
+                      }
+                      @if (hiddenCategoryCount(row) > 0) {
+                        <span class="chip chip--more">+{{ hiddenCategoryCount(row) }}</span>
+                      }
+                    </div>
                   }
-                  @if (isSellSignal(row)) {
-                    <span class="badge badge--sell">
-                      <span aria-hidden="true">▼</span> Sell signal
+                </td>
+                <td>
+                  <div
+                    class="meter"
+                    [attr.aria-label]="
+                      row.consensus_score +
+                      ' funds hold this stock' +
+                      (consensusShare(row) !== null
+                        ? ', ' + consensusShare(row) + '% of tracked funds'
+                        : '')
+                    "
+                  >
+                    <span class="meter__track" aria-hidden="true">
+                      <span class="meter__fill" [style.width.%]="consensusShare(row) ?? 0"></span>
                     </span>
+                    <span class="meter__value"
+                      >{{ row.consensus_score }}
+                      @if (consensusShare(row) !== null) {
+                        <span class="meter__share">{{ consensusShare(row) }}%</span>
+                      }
+                    </span>
+                  </div>
+                </td>
+                <td class="num weight">
+                  <span class="weight__avg">{{ weightAvgLabel(row) }}</span>
+                  @if (weightRangeLabel(row); as range) {
+                    <span class="weight__range">{{ range }}</span>
                   }
                 </td>
                 <td class="num">{{ priceLabel(row) }}</td>
-                <td class="num">{{ row.consensus_score }}</td>
-                <td class="num text-muted">{{ weightLabel(row) }}</td>
-                <td class="text-muted">{{ timestamp(row.last_analyzed_at) }}</td>
+                <td class="text-muted col-analyzed">{{ timestamp(row.last_analyzed_at) }}</td>
               </tr>
 
               @if (isExpanded(row)) {

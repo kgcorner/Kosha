@@ -71,6 +71,9 @@ export class StockDetail {
 
   protected readonly state = signal<LoadState>('idle');
   protected readonly detail = signal<StockDetailModel | null>(null);
+  /** Holding funds shown before "Show all"; popular stocks are held by hundreds. */
+  protected readonly holdingsPreview = 20;
+  protected readonly showAllHoldings = signal(false);
   protected readonly error = signal<string | null>(null);
 
   protected readonly fundamentalsState = signal<LoadState>('idle');
@@ -341,6 +344,21 @@ export class StockDetail {
       return avg;
     }
     return `${avg} (${formatNumber(min)}–${formatNumber(max)}%)`;
+  }
+
+  /** Tracked funds across this stock's categories: the denominator for "of N tracked". */
+  protected trackedFunds(detail: StockDetailModel): number {
+    return detail.fund_signal.categories.reduce((sum, c) => sum + (c.funds_in_category ?? 0), 0);
+  }
+
+  protected visibleHoldings(detail: StockDetailModel): StockDetailModel['holdings'] {
+    return this.showAllHoldings()
+      ? detail.holdings
+      : detail.holdings.slice(0, this.holdingsPreview);
+  }
+
+  protected toggleAllHoldings(): void {
+    this.showAllHoldings.update((value) => !value);
   }
 
   protected coverage(fundsHolding: number, fundsInCategory: number): number {

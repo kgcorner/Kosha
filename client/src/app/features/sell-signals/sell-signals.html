@@ -1,17 +1,24 @@
-<h1 class="page-heading">Sell signals</h1>
-<p class="page-subtitle">
-  Stocks removed from a followed category since the previous detection run — consider selling.
-</p>
+<header class="page-head">
+  <div class="page-head__text">
+    <h1 class="page-heading">Sell signals</h1>
+    <p class="page-subtitle">
+      When funds in a category you follow stop holding a stock, it shows up here as a stock to
+      review for selling.
+    </p>
+  </div>
+  <div class="page-head__actions">
+    <button type="button" class="btn" (click)="load()">Refresh</button>
+  </div>
+</header>
 
-<div class="toolbar">
-  @if (state() === 'success' || state() === 'empty') {
+@if (state() === 'success' || state() === 'empty') {
+  <div class="toolbar">
     <label class="toggle">
       <input type="checkbox" [checked]="hideEmpty()" (change)="toggleHideEmpty()" />
       <span>Hide categories with no changes</span>
     </label>
-  }
-  <button type="button" class="btn btn--ghost toolbar__refresh" (click)="load()">Refresh</button>
-</div>
+  </div>
+}
 
 @switch (state()) {
   @case ('loading') {
@@ -46,14 +53,16 @@
 
   @default {
     @if (totalRemoved() > 0 || totalAdded() > 0) {
-      <div class="banner card" role="status">
-        <span class="badge badge--sell">
-          <span aria-hidden="true">▼</span> {{ totalRemoved() }} removed
-        </span>
-        <span class="badge badge--buy">
-          <span aria-hidden="true">▲</span> {{ totalAdded() }} added
-        </span>
-        <span class="banner__text">across followed categories</span>
+      <div class="summary card" role="status">
+        <div class="summary__item" [class.summary__item--alert]="totalRemoved() > 0">
+          <span class="summary__value num">{{ totalRemoved() }} removed</span>
+          <span class="summary__label">stocks to review for selling</span>
+        </div>
+        <div class="summary__item">
+          <span class="summary__value summary__value--quiet num">{{ totalAdded() }} added</span>
+          <span class="summary__label">new holdings, for information</span>
+        </div>
+        <p class="summary__scope">Across the categories you follow, since the previous run.</p>
       </div>
     }
 
@@ -74,10 +83,15 @@
 
               <button
                 type="button"
-                class="btn btn--ghost signal-card__follow"
+                class="follow"
                 [attr.aria-pressed]="isFollowed(result.category)"
                 (click)="toggleFollowed(result.category)"
               >
+                @if (isFollowed(result.category)) {
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                  </svg>
+                }
                 {{ isFollowed(result.category) ? 'Following' : 'Follow' }}
               </button>
             </header>
@@ -110,19 +124,17 @@
               }
 
               @if (result.changes?.added?.length) {
-                <div class="signal-group signal-group--buy">
-                  <h3 class="signal-group__title">
-                    <span aria-hidden="true">▲</span> Added (informational)
-                  </h3>
-                  <ul class="signal-group__list">
+                <details class="added">
+                  <summary class="added__summary">
+                    <span>Added (informational)</span>
+                    <span class="added__count num">{{ result.changes?.added?.length }}</span>
+                  </summary>
+                  <ul class="added__list">
                     @for (change of result.changes?.added; track change.stock_id) {
-                      <li class="signal signal--buy">
-                        <span class="signal__name">{{ change.name }}</span>
-                        <span class="signal__note">was added to {{ result.category }}</span>
-                      </li>
+                      <li>{{ change.name }}</li>
                     }
                   </ul>
-                </div>
+                </details>
               }
             }
           </section>

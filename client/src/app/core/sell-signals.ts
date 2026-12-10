@@ -27,11 +27,20 @@ export class SellSignalsService {
   private readonly categoriesState = signal<string[]>([]);
   private readonly followedState = signal<Set<string>>(new Set());
   private readonly resultsState = signal<CategoryChangesResult[]>([]);
+  private readonly fundCountsState = signal<{ total: number; byCategory: Map<string, number> }>({
+    total: 0,
+    byCategory: new Map(),
+  });
 
   /** Categories discovered from funds (or the static fallback). */
   readonly categories = this.categoriesState.asReadonly();
   readonly followed = this.followedState.asReadonly();
   readonly results = this.resultsState.asReadonly();
+  /**
+   * Tracked funds in total and per category, from the same funds call that
+   * discovers categories. The leaderboard's consensus meter divides by these.
+   */
+  readonly fundCounts = this.fundCountsState.asReadonly();
 
   /** Stock names currently flagged as removed — drives leaderboard badges. */
   readonly removedNames = computed(() => {
@@ -64,11 +73,14 @@ export class SellSignalsService {
     return this.api.getFunds().pipe(
       map((funds) => {
         const seen = new Set<string>();
+        const byCategory = new Map<string, number>();
         for (const fund of funds) {
           if (fund.category) {
             seen.add(fund.category);
+            byCategory.set(fund.category, (byCategory.get(fund.category) ?? 0) + 1);
           }
         }
+        this.fundCountsState.set({ total: funds.length, byCategory });
         const discovered = [...seen].sort((a, b) => a.localeCompare(b));
         return discovered.length > 0 ? discovered : [...FALLBACK_CATEGORIES];
       }),
