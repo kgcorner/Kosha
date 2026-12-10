@@ -1,0 +1,4 @@
+{
+  "_comment": "Kosha fund name -> exact CRISIL scheme name, or null to leave a fund unranked. Use for funds the automatic name match misses (see GET /api/ratings/crisil).",
+  "_example: Aditya Birla Sun Life Small Cap Fund": "ABSL Small Cap Fund - Direct Plan - Growth"
+}

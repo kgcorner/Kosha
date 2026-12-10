@@ -19,6 +19,9 @@ Kosha ranks stocks by how many actively managed mutual funds hold them (from off
 | Funds & categories | [`GET /funds`](#get-funds) | Tracked funds |
 | | [`GET /categories`](#get-categories) | Categories that have funds in the database |
 | | [`GET /categories/:category/changes`](#get-categoriescategorychanges) | Stocks added to / removed from a category in the last run that changed it |
+| | [`GET /ratings/crisil`](#get-ratingscrisil) | CRISIL rank coverage and the state of CRISIL's endpoint |
+| | [`POST /ratings/crisil/fetch`](#post-ratingscrisilfetch) | Fetch ranks from CRISIL now, optionally from a new URL |
+| | [`POST /ratings/crisil/import`](#post-ratingscrisilimport) | Upload CRISIL's JSON by hand (fallback) |
 | Scrape jobs | [`POST /jobs/scrape`](#post-jobsscrape) | Start a scrape in the background |
 | | [`GET /jobs/:id`](#get-jobsid) | Poll one job |
 | | [`GET /jobs`](#get-jobs) | Recent jobs |
@@ -412,12 +415,81 @@ Every tracked fund.
     "name": "360 ONE Flexicap Fund",
     "url": "https://cdn.jsdelivr.net/gh/kushagra-agarwal-a/fund-holdings-data/portfolios/151796",
     "category": "Flexi Cap",
-    "last_scraped_at": "2026-10-27 15:56:33"
+    "last_scraped_at": "2026-10-27 15:56:33",
+    "crisil_rank": 2,
+    "crisil_rank_date": "2026-09-30",
+    "crisil_match": "auto"
   }
 ]
 ```
 
 `url` is the fund's stable identity for the source; for the default source it identifies the portfolio in the disclosures dataset.
+
+`crisil_rank` is the CRISIL Mutual Fund Ranking (1 = best, 5 = weakest) from the last import (see [`GET /ratings/crisil`](#get-ratingscrisil)). `crisil_match` is `auto` (name match) or `manual` (override file). All three are `null` when CRISIL doesn't rank the fund, it wasn't matched, or nothing has been imported.
+
+### `GET /ratings/crisil`
+
+How well the stored CRISIL rankings map to tracked funds, and whether CRISIL's ranking endpoint still works. No external calls. Rankings come from CRISIL's ranking JSON endpoint (weekly `ratings.crisil.fetch_cron`, or [`POST /ratings/crisil/fetch`](#post-ratingscrisilfetch)), or from an uploaded/imported file. CRISIL publishes ranks by scheme name only (no ISIN/AMFI code), so funds are matched by name, and re-mapped after each import and after every scrape's fund discovery.
+
+**Response `200`**
+
+```json
+{
+  "rankings": 412,
+  "rank_dates": ["2026-09-30"],
+  "funds": 180,
+  "matched": 131,
+  "unmatched": [{ "id": 12, "name": "Aditya Birla Sun Life Small Cap Fund", "category": "Small Cap" }],
+  "low_confidence": [{ "fund_id": 40, "fund_name": "X Focused Fund", "matched_scheme": "X Focused Equity Fund - Direct Plan - Growth", "score": 0.86 }],
+  "min_score": 0.85,
+  "source": {
+    "url": "https://intelligence.crisil.com/content/intelligence/…/mf_rating.mfRating.json",
+    "default_url": "https://intelligence.crisil.com/content/intelligence/…/mf_rating.mfRating.json",
+    "url_is_default": true,
+    "state": "error",
+    "error_kind": "url_changed",
+    "error": "CRISIL returned HTTP 404",
+    "needs_attention": true,
+    "last_attempt_at": "2026-12-14T02:00:00.000Z",
+    "last_success_at": "2026-12-07T02:00:00.000Z",
+    "last_upload_at": null,
+    "fetch_cron": "30 7 * * 1"
+  }
+}
+```
+
+`source.state` is `ok`, `error` or `never` (not fetched yet). `error_kind` says why the last fetch failed:
+
+| `error_kind` | Meaning | `needs_attention` |
+|---|---|---|
+| `url_changed` | 404/410, or the URL returns a page instead of JSON | `true` |
+| `blocked` | 401/403/451: CRISIL refused the request | `true` |
+| `format_changed` | JSON, but not `{ "docs": [...], "numFound": n }` with `displayName`/`schemeName`, `crisilCprRanking`, `planName`; or paging stopped working | `true` |
+| `unavailable` | Network error, timeout, 429 or 5xx (usually temporary) | `false` |
+
+When `needs_attention` is `true`, the Funds page asks for a new URL or a JSON upload. Stored rankings are always kept after a failed fetch.
+
+`near_misses` lists unmatched funds with a similar CRISIL name from the same fund house and category (`{ fund_id, fund_name, category, closest_scheme, score }`), usually renames worth adding to the overrides file. `unused_rankings` lists CRISIL rows that matched no fund, excluding index funds/ETFs (`{ scheme, category, plan, rank }`).
+
+`unmatched` funds are either unranked by CRISIL (too young, or a category CRISIL doesn't rank) or named differently; map the latter in `config/crisil.overrides.json` (`"Kosha fund name": "CRISIL scheme name"`, or `null` to leave a fund unranked). `low_confidence` lists automatic matches with a name score under 0.95, which are worth a quick look.
+
+**Errors:** `503` when ratings aren't configured.
+
+### `POST /ratings/crisil/fetch`
+
+Fetch Equity rankings for the configured plan (`ratings.crisil.plan`) from CRISIL's endpoint, paging with `start`/`limit` until `numFound`, then replace the stored rankings and re-map funds.
+
+**Body (optional):** `{ "url": "https://…/mf_rating.mfRating.json?…" }` tries a new endpoint URL, for when CRISIL moves it. Its own `invType`, `planName`, `start` and `limit` parameters are overridden. The URL is saved, and used by later scheduled fetches, **only if it returns the expected JSON format**; a rejected URL changes nothing.
+
+**Response `200`:** the same body as [`GET /ratings/crisil`](#get-ratingscrisil), plus `imported` and `skipped`.
+
+**Errors:** `400` for a URL that isn't http(s). `409` when a fetch is already running. `502` when CRISIL's endpoint fails: `{ "error": "…", "kind": "url_changed" | "blocked" | "format_changed" | "unavailable", "http_status": 404 }`.
+
+### `POST /ratings/crisil/import`
+
+Fallback upload: the JSON the endpoint returns, saved from the browser. **Body:** `{ "docs": [ { "displayName", "schemeName", "planName", "crisilCprRanking", "cprDate", "categoryName", "fundName", … } ], "numFound": n }` (up to 10 MB). Replaces the stored rankings and re-maps funds.
+
+**Response `200`:** as for `POST /ratings/crisil/fetch`. **Errors:** `400` (`Invalid CRISIL file: …`) when the body isn't in that format.
 
 ### `GET /categories`
 
@@ -500,6 +572,7 @@ Poll one job until `status` is `completed` or `failed`.
     "funds": 476,
     "stocks": 1292,
     "stock_metrics": 0,
+    "funds_removed": 0,
     "changes": { "added": 4745, "removed": 0 }
   },
   "error": null,

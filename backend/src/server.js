@@ -16,6 +16,7 @@ import { TapetideClient } from "./services/tapetideClient.js";
 import { DEFAULT_SECTIONS, FundamentalsService } from "./services/fundamentalsService.js";
 import { createLlmProvider } from "./services/llmProviders.js";
 import { StockAnalysisService } from "./services/stockAnalysisService.js";
+import { CrisilRatingService } from "./services/crisilRatingService.js";
 
 const { app: appConfig, scraping } = loadConfig();
 console.log("Loaded configuration:", { app: appConfig, scraping });
@@ -36,7 +37,13 @@ const aggregationService = new AggregationService({
   ollamaService,
   aiConfiguration: appConfig.ai.scrape_thesis
 });
+const ratingService = new CrisilRatingService({
+  repositories,
+  configuration: appConfig.ratings?.crisil,
+  backendRoot: appConfig.backend_root
+});
 const scrapeJob = new ScrapeJob({
+  ratingService,
   mutualFundScraper: new MutualFundScraper({
     configuration: scraping,
     sourceRegistry,
@@ -51,7 +58,7 @@ const dryRunService = new ScrapeDryRunService({ configuration: scraping, sourceR
 const fundamentalsService = createFundamentalsService(appConfig.fundamentals, repositories);
 const analysisService = new StockAnalysisService({ repositories, fundamentalsService, llm });
 
-const server = createApp({ repositories, scrapeJob, dryRunService, fundamentalsService, analysisService }).listen(appConfig.port, () => {
+const server = createApp({ repositories, scrapeJob, dryRunService, fundamentalsService, analysisService, ratingService }).listen(appConfig.port, () => {
   console.log(`Stock recommender API listening on port ${appConfig.port}`);
 });
 
@@ -64,6 +71,23 @@ if (appConfig.scrape_cron) {
       console.log("Scheduled scrape started", await scrapeJob.run());
     } catch (error) {
       console.error("Scheduled scrape failed:", error);
+    }
+  });
+}
+
+// CRISIL ranks change quarterly; a weekly fetch is cheap (a few requests) and
+// records whether the endpoint URL still works, which the Funds page shows.
+const crisilCron = ratingService.options.fetch_cron;
+if (crisilCron) {
+  if (!cron.validate(crisilCron)) {
+    throw new Error(`Invalid ratings.crisil.fetch_cron expression: ${crisilCron}`);
+  }
+  cron.schedule(crisilCron, async () => {
+    try {
+      const result = await ratingService.fetchAndImport();
+      console.log(`[crisil] fetched ${result.imported} ranking(s); matched ${result.matched}/${result.funds} fund(s)`);
+    } catch (error) {
+      console.warn(`[crisil] scheduled fetch failed (${error.kind ?? "error"}): ${error.message}`);
     }
   });
 }

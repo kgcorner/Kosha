@@ -62,7 +62,7 @@ test("start() returns immediately with a queued job and a jobId", async () => {
     await new Promise((resolve) => setTimeout(resolve, 120));
     const final = repositories.jobs.get(job.id);
     assert.equal(final.status, "completed");
-    assert.deepEqual(JSON.parse(final.result), { funds: 2, stocks: 42, changes: { added: 0, removed: 0 } });
+    assert.deepEqual(JSON.parse(final.result), { funds: 2, funds_removed: 0, stocks: 42, changes: { added: 0, removed: 0 } });
     assert.equal(final.funds_found, 2);
     assert.equal(final.stocks, 42);
   } finally {
@@ -77,7 +77,7 @@ test("execute() records progress stages and counters, then completes", async () 
     const scrapeJob = buildScrapeJob({ repositories, holdingsResult: { stocks: 3 } });
 
     const result = await scrapeJob.execute(repositories.jobs.create().id);
-    assert.deepEqual(result, { funds: 2, stocks: 3, changes: { added: 0, removed: 0 } });
+    assert.deepEqual(result, { funds: 2, funds_removed: 0, stocks: 3, changes: { added: 0, removed: 0 } });
 
     const [job] = repositories.jobs.list(1);
     assert.equal(job.status, "completed");

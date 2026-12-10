@@ -22,6 +22,8 @@ export function loadConfig() {
       ...app,
       ai: normalizeAiConfig(app),
       port: Number(process.env.PORT ?? app.port),
+      // Relative paths inside config (e.g. ratings.crisil.overrides_path) resolve against this.
+      backend_root: backendRoot,
       database_path: path.resolve(backendRoot, process.env.DATABASE_PATH ?? app.database_path)
     },
     scraping

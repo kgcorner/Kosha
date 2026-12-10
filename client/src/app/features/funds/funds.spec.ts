@@ -14,6 +14,9 @@ function fund(partial: Partial<Fund>): Fund {
     category: 'Large Cap',
     url: 'https://groww.in/mutual-funds/axis-bluechip-fund',
     last_scraped_at: '2026-10-15 06:00:00',
+    crisil_rank: null,
+    crisil_rank_date: null,
+    crisil_match: null,
     ...partial,
   };
 }
@@ -36,6 +39,8 @@ describe('Funds', () => {
 
   afterEach(() => {
     try {
+      // The CRISIL source panel loads its own status; covered in crisil-source.spec.ts.
+      http.match('/api/ratings/crisil');
       http.verify();
     } finally {
       localStorage.clear();
@@ -127,5 +132,41 @@ describe('Funds', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('HDFC Flexi Cap Fund');
     expect(text).not.toContain('Axis Bluechip Fund');
+  });
+
+  it('shows the CRISIL rank with its date, and a dash when unranked', () => {
+    const fixture = createWithFunds([
+      fund({ id: 1, name: 'Axis Bluechip Fund', crisil_rank: 2, crisil_rank_date: '2026-09-30', crisil_match: 'auto' }),
+      fund({ id: 2, name: 'HDFC Flexi Cap Fund' }),
+    ]);
+
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr');
+    const badge = rows[0].querySelector('.badge--buy') as HTMLElement;
+    expect(badge.textContent?.trim()).toBe('2');
+    expect(badge.getAttribute('title')).toContain('2026-09-30');
+    expect(rows[1].textContent).toContain('—');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('CRISIL rank (1 = best) for 1 of 2');
+  });
+
+  it('sorts by CRISIL rank with unranked funds last', () => {
+    const fixture = createWithFunds([
+      fund({ id: 1, name: 'A Fund', crisil_rank: null }),
+      fund({ id: 2, name: 'B Fund', crisil_rank: 4 }),
+      fund({ id: 3, name: 'C Fund', crisil_rank: 1 }),
+    ]);
+    const host = fixture.nativeElement as HTMLElement;
+    const sortButton = [...host.querySelectorAll('button.sort')].find((button) =>
+      button.textContent?.includes('CRISIL rank'),
+    ) as HTMLButtonElement;
+    const names = () =>
+      [...host.querySelectorAll('tbody tr td:first-child')].map((cell) => cell.textContent?.trim());
+
+    sortButton.click();
+    fixture.detectChanges();
+    expect(names()).toEqual(['C Fund', 'B Fund', 'A Fund']);
+
+    sortButton.click();
+    fixture.detectChanges();
+    expect(names()).toEqual(['B Fund', 'C Fund', 'A Fund']);
   });
 });

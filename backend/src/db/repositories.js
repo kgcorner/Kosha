@@ -14,7 +14,14 @@ export function createRepositories(db) {
         return getFundByUrl.get(fund.url);
       },
       list() {
-        return db.prepare("SELECT id, name, url, category, last_scraped_at FROM funds ORDER BY name").all();
+        return db.prepare(`
+          SELECT f.id, f.name, f.url, f.category, f.last_scraped_at,
+                 r.rank AS crisil_rank, r.rank_date AS crisil_rank_date,
+                 r.match_method AS crisil_match
+          FROM funds f
+          LEFT JOIN fund_ratings r ON r.fund_id = f.id AND r.agency = 'crisil'
+          ORDER BY f.name
+        `).all();
       },
       /** Distinct non-null categories, for the leaderboard's category filter. */
       listCategories() {
@@ -22,7 +29,69 @@ export function createRepositories(db) {
           "SELECT DISTINCT category FROM funds WHERE category IS NOT NULL ORDER BY category"
         ).all().map((row) => row.category);
       },
-      markScraped: db.prepare("UPDATE funds SET last_scraped_at = CURRENT_TIMESTAMP WHERE id = ?")
+      markScraped: db.prepare("UPDATE funds SET last_scraped_at = CURRENT_TIMESTAMP WHERE id = ?"),
+      // Delete funds in `categories` whose URL isn't in `keepUrls` (the source no
+      // longer lists them, e.g. a changed portfolio ID or another source's rows).
+      // Their holdings and ratings go with them (ON DELETE CASCADE), so they stop
+      // counting in consensus. Returns the removed funds.
+      removeMissing: db.transaction((categories, keepUrls) => {
+        if (categories.length === 0) return [];
+        const keep = new Set(keepUrls);
+        const placeholders = categories.map(() => "?").join(", ");
+        const stale = db.prepare(
+          `SELECT id, name, url, category FROM funds WHERE category IN (${placeholders})`
+        ).all(...categories).filter((fund) => !keep.has(fund.url));
+        const remove = db.prepare("DELETE FROM funds WHERE id = ?");
+        for (const fund of stale) remove.run(fund.id);
+        return stale;
+      })
+    },
+    settings: {
+      get(key) {
+        const row = db.prepare("SELECT value FROM app_settings WHERE key = ?").get(key);
+        if (!row) return null;
+        try {
+          return JSON.parse(row.value);
+        } catch {
+          return null;
+        }
+      },
+      set(key, value) {
+        db.prepare(`
+          INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+        `).run(key, JSON.stringify(value));
+      }
+    },
+    ratings: {
+      replaceCrisilRankings: db.transaction((rows) => {
+        db.prepare("DELETE FROM crisil_rankings").run();
+        const insert = db.prepare(`
+          INSERT INTO crisil_rankings (scheme, plan, category, fund_house, rank, rank_date)
+          VALUES (@scheme, @plan, @category, @fund_house, @rank, @rank_date)
+        `);
+        for (const row of rows) {
+          insert.run({ plan: null, category: null, fund_house: null, rank_date: null, ...row });
+        }
+      }),
+      listCrisilRankings() {
+        return db.prepare(
+          "SELECT scheme, plan, category, fund_house, rank, rank_date, imported_at FROM crisil_rankings ORDER BY id"
+        ).all();
+      },
+      replaceFundRatings: db.transaction((agency, matches) => {
+        db.prepare("DELETE FROM fund_ratings WHERE agency = ?").run(agency);
+        const insert = db.prepare(`
+          INSERT INTO fund_ratings (fund_id, agency, rank, rank_date, source_scheme, match_score, match_method)
+          VALUES (@fund_id, @agency, @rank, @rank_date, @source_scheme, @match_score, @match_method)
+        `);
+        for (const match of matches) insert.run({ ...match, agency });
+      }),
+      listFundRatings(agency) {
+        return db.prepare(
+          "SELECT fund_id, rank, rank_date, source_scheme, match_score, match_method FROM fund_ratings WHERE agency = ?"
+        ).all(agency);
+      }
     },
     jobs: {
       create() {

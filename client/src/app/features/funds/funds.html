@@ -3,6 +3,8 @@
   Mutual funds discovered from the source categories. Timestamps are shown in local time.
 </p>
 
+<app-crisil-source (updated)="load()" />
+
 <div class="toolbar">
   <label class="field">
     <span class="field__label">Category</span>
@@ -17,6 +19,13 @@
       }
     </select>
   </label>
+
+  @if (funds().length > 0) {
+    <p class="toolbar__note">
+      CRISIL rank (1 = best) for {{ rankedCount() }} of {{ funds().length }} fund(s). Quarterly and
+      based on past performance.
+    </p>
+  }
 
   @if (neverScrapedCount() > 0) {
     <p class="toolbar__note">{{ neverScrapedCount() }} fund(s) have never been scraped.</p>
@@ -36,6 +45,7 @@
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Category</th>
+            <th scope="col">CRISIL rank</th>
             <th scope="col">Last scraped</th>
             <th scope="col">Status</th>
           </tr>
@@ -43,7 +53,7 @@
         <tbody>
           @for (placeholder of [1, 2, 3, 4, 5]; track placeholder) {
             <tr>
-              @for (cell of [1, 2, 3, 4]; track cell) {
+              @for (cell of [1, 2, 3, 4, 5]; track cell) {
                 <td><span class="skeleton"></span></td>
               }
             </tr>
@@ -89,6 +99,14 @@
             </th>
             <th scope="col">Category</th>
             <th scope="col">
+              <button type="button" class="sort" (click)="setSort('crisil_rank')">
+                CRISIL rank
+                @if (sortKey() === 'crisil_rank') {
+                  <span aria-hidden="true">{{ sortDir() === 'asc' ? '▲' : '▼' }}</span>
+                }
+              </button>
+            </th>
+            <th scope="col">
               <button type="button" class="sort" (click)="setSort('last_scraped')">
                 Last scraped
                 @if (sortKey() === 'last_scraped') {
@@ -106,6 +124,15 @@
                 <a [href]="fund.url" target="_blank" rel="noopener noreferrer">{{ fund.name }}</a>
               </td>
               <td>{{ fund.category ?? '—' }}</td>
+              <td>
+                @if (fund.crisil_rank !== null) {
+                  <span [class]="rankClass(fund.crisil_rank)" [title]="rankTitle(fund)">
+                    {{ fund.crisil_rank }}
+                  </span>
+                } @else {
+                  <span class="text-muted" title="Not ranked by CRISIL, or not matched">—</span>
+                }
+              </td>
               <td class="text-muted">{{ timestamp(fund.last_scraped_at) }}</td>
               <td>
                 @if (needsRefresh(fund)) {

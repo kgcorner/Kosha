@@ -6,15 +6,16 @@ import { DataRefreshService } from '../../core/data-refresh';
 import { formatTimestamp, parseBackendTimestamp } from '../../core/format-timestamp';
 import { Fund } from '../../core/models/fund';
 import { LoadState } from '../../core/models/load-state';
+import { CrisilSource } from './crisil-source';
 
 /** A fund is "stale" when it has never been scraped or is older than the daily cron window. */
 export const STALE_AFTER_MS = 26 * 60 * 60 * 1000;
 
-type FundSort = 'name' | 'last_scraped';
+type FundSort = 'name' | 'last_scraped' | 'crisil_rank';
 
 @Component({
   selector: 'app-funds',
-  imports: [RouterLink],
+  imports: [RouterLink, CrisilSource],
   templateUrl: './funds.html',
   styleUrl: './funds.scss',
 })
@@ -48,6 +49,15 @@ export class Funds implements OnInit {
 
     const direction = this.sortDir() === 'asc' ? 1 : -1;
     const key = this.sortKey();
+    if (key === 'crisil_rank') {
+      // Unranked funds always sink to the bottom, whichever direction.
+      return [...filtered].sort((a, b) => {
+        if (a.crisil_rank === null || b.crisil_rank === null) {
+          return (a.crisil_rank === null ? 1 : 0) - (b.crisil_rank === null ? 1 : 0);
+        }
+        return (a.crisil_rank - b.crisil_rank) * direction || a.name.localeCompare(b.name);
+      });
+    }
     return [...filtered].sort((a, b) => {
       const left = key === 'name' ? a.name.toLowerCase() : (a.last_scraped_at ?? '');
       const right = key === 'name' ? b.name.toLowerCase() : (b.last_scraped_at ?? '');
@@ -99,6 +109,24 @@ export class Funds implements OnInit {
       this.sortKey.set(key);
       this.sortDir.set('asc');
     }
+  }
+
+  protected readonly rankedCount = computed(
+    () => this.funds().filter((fund) => fund.crisil_rank !== null).length,
+  );
+
+  /** CRISIL ranks 1–2 read as good, 4–5 as weak, 3 as average. */
+  protected rankClass(rank: number): string {
+    if (rank <= 2) {
+      return 'badge badge--buy';
+    }
+    return rank >= 4 ? 'badge badge--sell' : 'badge badge--muted';
+  }
+
+  protected rankTitle(fund: Fund): string {
+    const date = fund.crisil_rank_date ? ` as of ${fund.crisil_rank_date}` : '';
+    const how = fund.crisil_match === 'manual' ? ' (mapped manually)' : '';
+    return `CRISIL Fund Rank ${fund.crisil_rank}${date}${how}`;
   }
 
   /** Flags funds whose `last_scraped_at` is missing or older than the daily cron window. */

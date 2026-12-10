@@ -11,7 +11,8 @@ Kosha is a research aid, not investment advice.
 - **Stock detail.** Shows the funds holding a stock, its category coverage, scraped market metrics, and lazily loaded fundamentals.
 - **AI verdict (on demand).** Returns BUY / IGNORE for a stock you don't hold, or HOLD / SELL when you do (`?held=true`). Results are cached until the inputs change.
 - **Scrape jobs.** Runs the full pipeline in the background on a daily cron (06:00 by default) or on demand, with progress polling.
-- **Funds page.** Lists the tracked funds and when each was last refreshed.
+- **Funds page.** Lists the tracked funds, when each was last refreshed, and its CRISIL rank (1 = best) when one has been imported.
+- **CRISIL ranks.** Fetched weekly from the JSON endpoint behind CRISIL's ranking page and matched to funds by name (CRISIL publishes no ISINs). If CRISIL changes the URL, the Funds page says so and takes a new URL (saved only if it returns the same JSON format) or a JSON upload. Fix name misses in `backend/config/crisil.overrides.json`. See `backend/docs/FEATURES.md` §1.11.
 
 ## Repository layout
 
@@ -124,7 +125,10 @@ Full reference with payloads: [`backend/docs/API.md`](backend/docs/API.md) and [
 | GET | `/api/stocks/:id/fundamentals` | Lazy fundamentals from Tapetide plus fund signal |
 | GET | `/api/stocks/:id/analysis` | Lazy AI verdict. Params: `held`, `refresh` |
 | GET | `/api/market` | Market-wide FII/DII flows and pulse (cached once a day) |
-| GET | `/api/funds` | Tracked funds and last scrape time |
+| GET | `/api/funds` | Tracked funds, last scrape time and CRISIL rank |
+| GET | `/api/ratings/crisil` | CRISIL rank coverage and endpoint status (warns when the URL changed) |
+| POST | `/api/ratings/crisil/fetch` | Fetch CRISIL ranks now; body `{ url }` tries and saves a new endpoint URL |
+| POST | `/api/ratings/crisil/import` | Upload CRISIL's JSON by hand (fallback) |
 | GET | `/api/categories` | Distinct fund categories |
 | GET | `/api/categories/:category/changes` | Latest added and removed stocks (sell signals) |
 | GET | `/api/scrape/dry-run` | Read-only selector test, writes nothing |
