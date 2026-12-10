@@ -2,7 +2,7 @@ import { Router } from "express";
 import { serializeJob } from "../services/scrapeJob.js";
 import { DRY_RUN_DEFAULT_LIMIT, DRY_RUN_MAX_LIMIT } from "../services/scrapeDryRun.js";
 
-export function createApiRouter({ repositories, scrapeJob, dryRunService, fundamentalsService = null, analysisService = null }) {
+export function createApiRouter({ repositories, scrapeJob, dryRunService, fundamentalsService = null, analysisService = null, ratingService = null }) {
   const router = Router();
 
   router.get("/stocks/leaderboard", (request, response, next) => {
@@ -128,6 +128,19 @@ export function createApiRouter({ repositories, scrapeJob, dryRunService, fundam
   router.get("/funds", (_request, response, next) => {
     try {
       response.json(repositories.funds.list());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // CRISIL rank coverage: how many tracked funds matched an imported ranking,
+  // which didn't, and which matched with a weaker name score (worth checking).
+  router.get("/ratings/crisil", (_request, response, next) => {
+    if (!ratingService) {
+      return response.status(503).json({ error: "Ratings are not configured" });
+    }
+    try {
+      response.json(ratingService.report());
     } catch (error) {
       next(error);
     }

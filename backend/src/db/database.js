@@ -145,6 +145,33 @@ CREATE TABLE IF NOT EXISTS category_stock_changes (
   FOREIGN KEY(run_id) REFERENCES category_change_runs(id) ON DELETE CASCADE,
   FOREIGN KEY(stock_id) REFERENCES stocks(id) ON DELETE CASCADE
 );
+
+-- CRISIL Mutual Fund Ranking rows as imported (by scheme name; CRISIL publishes
+-- no ISIN/AMFI code). Replaced wholesale on every import.
+CREATE TABLE IF NOT EXISTS crisil_rankings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scheme TEXT NOT NULL,
+  plan TEXT,
+  category TEXT,
+  fund_house TEXT,
+  rank INTEGER NOT NULL,
+  rank_date TEXT,
+  imported_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- A tracked fund's rating from an agency, mapped from that agency's rows.
+CREATE TABLE IF NOT EXISTS fund_ratings (
+  fund_id INTEGER NOT NULL,
+  agency TEXT NOT NULL,
+  rank INTEGER NOT NULL,
+  rank_date TEXT,
+  source_scheme TEXT,
+  match_score REAL,
+  match_method TEXT,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(fund_id, agency),
+  FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE
+);
 `;
 
 export function createDatabase(databasePath) {

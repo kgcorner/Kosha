@@ -14,7 +14,14 @@ export function createRepositories(db) {
         return getFundByUrl.get(fund.url);
       },
       list() {
-        return db.prepare("SELECT id, name, url, category, last_scraped_at FROM funds ORDER BY name").all();
+        return db.prepare(`
+          SELECT f.id, f.name, f.url, f.category, f.last_scraped_at,
+                 r.rank AS crisil_rank, r.rank_date AS crisil_rank_date,
+                 r.match_method AS crisil_match
+          FROM funds f
+          LEFT JOIN fund_ratings r ON r.fund_id = f.id AND r.agency = 'crisil'
+          ORDER BY f.name
+        `).all();
       },
       /** Distinct non-null categories, for the leaderboard's category filter. */
       listCategories() {
@@ -23,6 +30,36 @@ export function createRepositories(db) {
         ).all().map((row) => row.category);
       },
       markScraped: db.prepare("UPDATE funds SET last_scraped_at = CURRENT_TIMESTAMP WHERE id = ?")
+    },
+    ratings: {
+      replaceCrisilRankings: db.transaction((rows) => {
+        db.prepare("DELETE FROM crisil_rankings").run();
+        const insert = db.prepare(`
+          INSERT INTO crisil_rankings (scheme, plan, category, fund_house, rank, rank_date)
+          VALUES (@scheme, @plan, @category, @fund_house, @rank, @rank_date)
+        `);
+        for (const row of rows) {
+          insert.run({ plan: null, category: null, fund_house: null, rank_date: null, ...row });
+        }
+      }),
+      listCrisilRankings() {
+        return db.prepare(
+          "SELECT scheme, plan, category, fund_house, rank, rank_date, imported_at FROM crisil_rankings ORDER BY id"
+        ).all();
+      },
+      replaceFundRatings: db.transaction((agency, matches) => {
+        db.prepare("DELETE FROM fund_ratings WHERE agency = ?").run(agency);
+        const insert = db.prepare(`
+          INSERT INTO fund_ratings (fund_id, agency, rank, rank_date, source_scheme, match_score, match_method)
+          VALUES (@fund_id, @agency, @rank, @rank_date, @source_scheme, @match_score, @match_method)
+        `);
+        for (const match of matches) insert.run({ ...match, agency });
+      }),
+      listFundRatings(agency) {
+        return db.prepare(
+          "SELECT fund_id, rank, rank_date, source_scheme, match_score, match_method FROM fund_ratings WHERE agency = ?"
+        ).all(agency);
+      }
     },
     jobs: {
       create() {

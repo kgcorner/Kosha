@@ -19,6 +19,7 @@ Kosha ranks stocks by how many actively managed mutual funds hold them (from off
 | Funds & categories | [`GET /funds`](#get-funds) | Tracked funds |
 | | [`GET /categories`](#get-categories) | Categories that have funds in the database |
 | | [`GET /categories/:category/changes`](#get-categoriescategorychanges) | Stocks added to / removed from a category in the last run that changed it |
+| | [`GET /ratings/crisil`](#get-ratingscrisil) | CRISIL rank coverage: matched, unmatched and weakly matched funds |
 | Scrape jobs | [`POST /jobs/scrape`](#post-jobsscrape) | Start a scrape in the background |
 | | [`GET /jobs/:id`](#get-jobsid) | Poll one job |
 | | [`GET /jobs`](#get-jobs) | Recent jobs |
@@ -412,12 +413,39 @@ Every tracked fund.
     "name": "360 ONE Flexicap Fund",
     "url": "https://cdn.jsdelivr.net/gh/kushagra-agarwal-a/fund-holdings-data/portfolios/151796",
     "category": "Flexi Cap",
-    "last_scraped_at": "2026-10-27 15:56:33"
+    "last_scraped_at": "2026-10-27 15:56:33",
+    "crisil_rank": 2,
+    "crisil_rank_date": "2026-09-30",
+    "crisil_match": "auto"
   }
 ]
 ```
 
 `url` is the fund's stable identity for the source; for the default source it identifies the portfolio in the disclosures dataset.
+
+`crisil_rank` is the CRISIL Mutual Fund Ranking (1 = best, 5 = weakest) from the last import (see [`GET /ratings/crisil`](#get-ratingscrisil)). `crisil_match` is `auto` (name match) or `manual` (override file). All three are `null` when CRISIL doesn't rank the fund, it wasn't matched, or nothing has been imported.
+
+### `GET /ratings/crisil`
+
+How well the imported CRISIL rankings map to tracked funds. No external calls: rankings are imported from a file you save from CRISIL's ranking page (`npm run crisil:import -- <file>`), because CRISIL publishes no ISIN/AMFI code or API. Funds are re-mapped after each import and after every scrape's fund discovery.
+
+**Response `200`**
+
+```json
+{
+  "rankings": 412,
+  "rank_dates": ["2026-09-30"],
+  "funds": 180,
+  "matched": 131,
+  "unmatched": [{ "id": 12, "name": "Aditya Birla Sun Life Small Cap Fund", "category": "Small Cap" }],
+  "low_confidence": [{ "fund_id": 40, "fund_name": "X Focused Fund", "matched_scheme": "X Focused Equity Fund - Direct Plan - Growth", "score": 0.86 }],
+  "min_score": 0.85
+}
+```
+
+`unmatched` funds are either unranked by CRISIL (too young, or a category CRISIL doesn't rank) or named differently; map the latter in `config/crisil.overrides.json` (`"Kosha fund name": "CRISIL scheme name"`, or `null` to leave a fund unranked). `low_confidence` lists automatic matches with a name score under 0.95, which are worth a quick look.
+
+**Errors:** `503` when ratings aren't configured.
 
 ### `GET /categories`
 

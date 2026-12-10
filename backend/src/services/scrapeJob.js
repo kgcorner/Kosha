@@ -1,6 +1,8 @@
 export class ScrapeJob {
-  constructor({ mutualFundScraper, stockScraper, aggregationService, jobs, categoryChanges }) {
+  constructor({ mutualFundScraper, stockScraper, aggregationService, jobs, categoryChanges, ratingService = null }) {
     this.mutualFundScraper = mutualFundScraper;
+    // Optional: re-maps fund ratings (CRISIL) after discovery adds/renames funds.
+    this.ratingService = ratingService;
     this.stockScraper = stockScraper;
     this.aggregationService = aggregationService;
     // Repository of scrape job records; drives status/progress persistence.
@@ -31,6 +33,19 @@ export class ScrapeJob {
 
   // A job is considered active if one is running in this process or a queued/running
   // row exists in the DB (survives restarts; an orphaned row is reclaimed on start).
+  // Ratings are a side feature: a matching problem must never fail the scrape.
+  rematchRatings(jobId) {
+    if (!this.ratingService) return;
+    try {
+      const report = this.ratingService.rematch();
+      if (report.matched > 0 || report.unmatched.length < report.funds) {
+        console.log(`[scrape] job #${jobId} CRISIL ranks mapped for ${report.matched}/${report.funds} fund(s)`);
+      }
+    } catch (error) {
+      console.warn(`[scrape] job #${jobId} CRISIL rematch skipped: ${error.message}`);
+    }
+  }
+
   findActive() {
     if (this.running) return this.jobs.findRunning() ?? { id: null };
     return this.jobs.findRunning();
@@ -50,6 +65,7 @@ export class ScrapeJob {
       this.jobs.progress(jobId, { stage: "discovering_funds" });
       const funds = await this.mutualFundScraper.run();
       console.log(`[scrape] job #${jobId} fund discovery finished: ${funds.length} fund(s)`);
+      this.rematchRatings(jobId);
 
       this.jobs.progress(jobId, { stage: "scraping_holdings", counters: { funds: funds.length } });
       const stocks = await this.stockScraper.run(funds);

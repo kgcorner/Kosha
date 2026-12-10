@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "crisil:import": "node scripts/import-crisil.js"
   },
   "engines": {
     "node": ">=20"

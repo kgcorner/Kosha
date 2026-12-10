@@ -23,10 +23,11 @@ Kosha ranks Indian stocks by how many actively managed mutual funds hold them (c
 
 ## Data model (SQLite)
 
-Tables: `funds`, `stocks` (keyed by ISIN for fund-disclosures data), `fund_holdings`, `stock_aggregations` (consensus, weight_avg/min/max, rank, AI thesis/pros/cons), `stock_metrics`, `stock_fundamentals`, `stock_analyses`, `market_data`, `scrape_jobs`, `category_stocks` (baseline), `category_change_runs`, `category_stock_changes`.
+Tables: `funds`, `stocks` (keyed by ISIN for fund-disclosures data), `fund_holdings`, `stock_aggregations` (consensus, weight_avg/min/max, rank, AI thesis/pros/cons), `stock_metrics`, `stock_fundamentals`, `stock_analyses`, `market_data`, `scrape_jobs`, `category_stocks` (baseline), `category_change_runs`, `category_stock_changes`, `crisil_rankings` (imported CRISIL rows, by scheme name), `fund_ratings` (fund → agency rank, per `agency`).
 
 - Holdings are replaced per fund in one transaction (delete then insert, de-duplicated).
 - Display weights are per-fund averages (`weight_avg`, `weight_min`, `weight_max`). Never show or rank by a summed weight as a meaningful figure; `total_weight_sum` is internal only.
+- CRISIL ranks are imported from a file (`npm run crisil:import`), matched to funds by name in `services/crisilRatingService.js`, and re-matched after each scrape's fund discovery. Never commit imported CRISIL data.
 - A stock's `last_analyzed_at` resets when its score or weight changes, so AI re-enrichment picks it up.
 
 ## Pipeline (one scrape)

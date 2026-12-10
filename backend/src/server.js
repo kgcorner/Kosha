@@ -16,6 +16,7 @@ import { TapetideClient } from "./services/tapetideClient.js";
 import { DEFAULT_SECTIONS, FundamentalsService } from "./services/fundamentalsService.js";
 import { createLlmProvider } from "./services/llmProviders.js";
 import { StockAnalysisService } from "./services/stockAnalysisService.js";
+import { CrisilRatingService } from "./services/crisilRatingService.js";
 
 const { app: appConfig, scraping } = loadConfig();
 console.log("Loaded configuration:", { app: appConfig, scraping });
@@ -36,7 +37,13 @@ const aggregationService = new AggregationService({
   ollamaService,
   aiConfiguration: appConfig.ai.scrape_thesis
 });
+const ratingService = new CrisilRatingService({
+  repositories,
+  configuration: appConfig.ratings?.crisil,
+  backendRoot: appConfig.backend_root
+});
 const scrapeJob = new ScrapeJob({
+  ratingService,
   mutualFundScraper: new MutualFundScraper({
     configuration: scraping,
     sourceRegistry,
@@ -51,7 +58,7 @@ const dryRunService = new ScrapeDryRunService({ configuration: scraping, sourceR
 const fundamentalsService = createFundamentalsService(appConfig.fundamentals, repositories);
 const analysisService = new StockAnalysisService({ repositories, fundamentalsService, llm });
 
-const server = createApp({ repositories, scrapeJob, dryRunService, fundamentalsService, analysisService }).listen(appConfig.port, () => {
+const server = createApp({ repositories, scrapeJob, dryRunService, fundamentalsService, analysisService, ratingService }).listen(appConfig.port, () => {
   console.log(`Stock recommender API listening on port ${appConfig.port}`);
 });
 

@@ -67,6 +67,16 @@ After holdings are refreshed, the stock scraper collects the **unique stocks** a
 
 Resolution is **layered and self-describing** — for each metric the extractor tries, in order: the configured XPath, `hints.<metric>.xpaths` fallbacks, `hints.<metric>.labels` visible-text matches (reads the next sibling), then the page's embedded `__NEXT_DATA__` JSON via `hints.<metric>.payload`. The winning strategy is stored per metric in `provenance`, so a dry run shows exactly how each value was obtained. A stock page that fails to load is logged and skipped — it never aborts the scrape. Metrics surface on the leaderboard (`metrics`, `stock_url`), on `GET /api/stocks/:id/metrics` (§2.2) and in the LLM prompt (§1.4).
 
+### 1.11 CRISIL Fund Ranks
+Each tracked fund can carry its **CRISIL Mutual Fund Ranking** (CMFR, 1 = top 10% of its peer group … 5 = weakest), shown on the Funds page and returned by `GET /api/funds`. CRISIL publishes ranks by scheme name only (no ISIN, AMFI code or API), so:
+
+1. Save CRISIL's ranking table (Equity tab, Direct Plan) as CSV/TSV with a header row (`SCHEME`, `Rank`, `Date`; `Category`/`Fund House`/`Plan` optional). Copying the table into a spreadsheet and saving as CSV works. JSON rows are accepted too.
+2. Run `npm run crisil:import -- <file> [<file> ...]` in `backend/` (`--plan`, `--date`, `--category` fill missing columns). All files given together replace the stored rankings.
+3. Funds are matched by normalised name: same fund house required, preferred plan (`ratings.crisil.plan`), a small penalty for a mismatched category, and a minimum name score (`ratings.crisil.min_score`, default 0.85). `config/crisil.overrides.json` fixes names that don't match automatically.
+4. Mapping re-runs after every scrape's fund discovery (failures there never fail the scrape). `npm run crisil:import -- --rematch` re-runs it by hand. `GET /api/ratings/crisil` lists unmatched and weakly matched funds.
+
+Ranks are quarterly and backward-looking: use them as a filter, not a buy signal. Imported data stays in the local database; don't commit CRISIL's data to the public repo.
+
 ---
 
 ## 2. REST API
@@ -175,9 +185,14 @@ All tracked mutual funds with their last scrape timestamp, ordered by name.
   "name": "Example Large Cap Fund",
   "url": "https://groww.in/mutual-funds/example-large-cap-fund",
   "category": "Large Cap",
-  "last_scraped_at": "2026-10-15 06:09:01"
+  "last_scraped_at": "2026-10-15 06:09:01",
+  "crisil_rank": 2,
+  "crisil_rank_date": "2026-09-30",
+  "crisil_match": "auto"
 }
 ```
+
+The `crisil_*` fields are `null` when the fund has no matched CRISIL rank (§1.11).
 
 
 ### 2.4 `POST /api/jobs/scrape`
@@ -404,6 +419,9 @@ Environment variables override `config/*.json`: `APP_CONFIG`, `SCRAPING_CONFIG`,
 | `ai.temperature` / `ai.max_output_tokens` / `ai.timeout_ms` | `0.2` / `4096` / `120000` | Generation settings. |
 | `ai.scrape_thesis.enabled` | `false` | Also generate a short thesis for top stocks during each scrape. |
 | `ai.scrape_thesis.top_stock_limit` | `20` | Max un-analyzed stocks given a thesis per run. |
+| `ratings.crisil.plan` | `direct` | Which CRISIL plan's rank to use when both Direct and Regular rows are imported. |
+| `ratings.crisil.min_score` | `0.85` | Minimum name similarity (0–1) for an automatic match. |
+| `ratings.crisil.overrides_path` | `./config/crisil.overrides.json` | Manual `"Kosha fund name": "CRISIL scheme name" \| null` mappings. |
 | scraping `source` | `groww` | Registered adapter to use (`groww` or `moneycontrol`). |
 | scraping `categories[]` | 7 Groww categories | `{ category, url, xpath? }`; `xpath` falls back to `selectors.mf_list_page.fund_row`. |
 | scraping `browser.headless` | `true` | Run Playwright headless. |
