@@ -56,6 +56,12 @@ export interface FundSignal {
   weight_avg?: number | null;
   weight_min?: number | null;
   weight_max?: number | null;
+  /** Rating-weighted consensus over CRISIL-ranked holding funds only. */
+  rated_consensus?: number | null;
+  /** `rated_consensus` plus each unranked holding fund at weight 1. */
+  weighted_consensus?: number | null;
+  /** Holding funds that have a CRISIL rank. */
+  rated_funds?: number | null;
   categories: Array<{
     category: string;
     funds_holding: number;

@@ -145,7 +145,7 @@ describe('Leaderboard', () => {
   it('renders an em dash when no fund publishes a parsable weight', () => {
     const fixture = createWithRows([row({ weight_avg: null, weight_min: null, weight_max: null })]);
     const table = (fixture.nativeElement as HTMLElement).querySelector('table');
-    const weightCell = table?.querySelectorAll('tbody tr td')[3];
+    const weightCell = table?.querySelectorAll('tbody tr td')[4];
 
     expect(weightCell?.textContent?.trim()).toBe('—');
   });
@@ -153,7 +153,7 @@ describe('Leaderboard', () => {
   it('renders the average per-fund weight with its min–max range', () => {
     const fixture = createWithRows([row({ weight_avg: 1.24, weight_min: 0.4, weight_max: 3.1 })]);
     const table = (fixture.nativeElement as HTMLElement).querySelector('table');
-    const weightCell = table?.querySelectorAll('tbody tr td')[3];
+    const weightCell = table?.querySelectorAll('tbody tr td')[4];
 
     expect(weightCell?.querySelector('.weight__avg')?.textContent?.trim()).toBe('1.24%');
     expect(weightCell?.querySelector('.weight__range')?.textContent?.trim()).toBe('0.4–3.1%');
@@ -162,7 +162,7 @@ describe('Leaderboard', () => {
   it('renders only the average when every fund weights the stock equally', () => {
     const fixture = createWithRows([row({ weight_avg: 2, weight_min: 2, weight_max: 2 })]);
     const table = (fixture.nativeElement as HTMLElement).querySelector('table');
-    const weightCell = table?.querySelectorAll('tbody tr td')[3];
+    const weightCell = table?.querySelectorAll('tbody tr td')[4];
 
     expect(weightCell?.textContent?.trim()).toBe('2%');
     expect(weightCell?.querySelector('.weight__range')).toBeNull();
@@ -172,11 +172,11 @@ describe('Leaderboard', () => {
     const withPrice = createWithRows([
       row({ metrics: { core_identifiers_and_market_metrics: { live_price: '₹728.85' } } }),
     ]);
-    const pricedCell = (withPrice.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[4];
+    const pricedCell = (withPrice.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[5];
     expect(pricedCell?.textContent?.trim()).toBe('₹728.85');
 
     const without = createWithRows([row({ metrics: null })]);
-    const emptyCell = (without.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[4];
+    const emptyCell = (without.nativeElement as HTMLElement).querySelectorAll('tbody tr td')[5];
     expect(emptyCell?.textContent?.trim()).toBe('—');
   });
 
@@ -393,5 +393,36 @@ describe('Leaderboard', () => {
     const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
     expect(request.request.params.get('offset')).toBe('20');
     request.flush([]);
+  });
+
+  it('shows the rated (weighted) consensus', () => {
+    const fixture = createWithRows([
+      row({
+        name: 'Infosys',
+        consensus_score: 20,
+        rated_consensus: 8.25,
+        weighted_consensus: 23.25,
+        rated_funds: 7,
+      }),
+    ]);
+    const cell = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      'tbody tr td',
+    )[3] as HTMLElement;
+    expect(cell.textContent?.trim()).toBe('8.25 (23.25)');
+    expect(cell.getAttribute('title')).toBe('7 of 20 holding funds have a CRISIL rank');
+  });
+
+  it('re-ranks on the server by the chosen consensus and returns to page 1', () => {
+    const fixture = createWithRows([row({ name: 'Infosys' })]);
+    const select = [...(fixture.nativeElement as HTMLElement).querySelectorAll('label.field')]
+      .find((label) => label.textContent?.includes('Rank by'))
+      ?.querySelector('select') as HTMLSelectElement;
+    select.value = 'weighted';
+    select.dispatchEvent(new Event('change'));
+
+    const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
+    expect(request.request.params.get('sort')).toBe('weighted');
+    expect(request.request.params.get('offset')).toBe('0');
+    request.flush([row({ name: 'Infosys' })]);
   });
 });

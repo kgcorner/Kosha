@@ -1,15 +1,9 @@
-// Categorical slots matched to the app palette (indigo, treasury gold, teal,
-// magenta), in a fixed order, never cycled. Green and red are left out so a
-// series never reads as gain or loss. Every chart keeps a visible legend and
-// a table view ("Show data").
+// Series colours (--series-1..4, --chart-grid, --chart-axis) are theme tokens
+// in styles.scss: indigo, treasury gold, teal, magenta, in a fixed order and
+// never green/red, so a series never reads as gain or loss. Every chart keeps
+// a visible legend and a table view ("Show data").
 :host {
   display: block;
-  --series-1: #4338ca;
-  --series-2: #b7791f;
-  --series-3: #0e7490;
-  --series-4: #be185d;
-  --chart-grid: #e9ecf2;
-  --chart-axis: #7a8399;
 }
 
 .chart {

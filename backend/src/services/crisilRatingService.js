@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { CrisilFetchError, checkCrisilUrl, fetchCrisilRankings, validateCrisilPayload } from "./crisilFetcher.js";
+import { DEFAULT_CONSENSUS_WEIGHTS, normaliseConsensusWeights } from "../db/repositories.js";
 
 /**
  * CRISIL Mutual Fund Ranking (CMFR) for tracked funds.
@@ -64,6 +65,13 @@ export class CrisilRatingService {
     this.log = log;
     this.fetchImpl = fetchImpl;
     this.fetching = null;
+    // Validated once, so a bad config fails at startup rather than per request.
+    this.weights = normaliseConsensusWeights(this.options.consensus_weights ?? DEFAULT_CONSENSUS_WEIGHTS);
+  }
+
+  /** Weight per CRISIL rank (1–5) and for unrated funds, for the weighted consensus. */
+  consensusWeights() {
+    return this.weights;
   }
 
   /**

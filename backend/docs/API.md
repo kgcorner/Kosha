@@ -80,6 +80,7 @@ Stocks ranked by fund consensus: the number of distinct tracked funds holding th
 | `limit` | integer | `20` | 1–100 |
 | `offset` | integer | `0` | 0–1,000,000 |
 | `category` | string | — | Rank only within funds of this category, e.g. `Small Cap` (URL-encode spaces). Omit for all funds. |
+| `sort` | string | `consensus` | `consensus` (fund count), `rated` (rated-only weighted consensus) or `weighted` (weighted consensus including unrated funds). `rank` follows the chosen order; ties fall back to fund count. Anything else → `400`. |
 
 **Response `200`**: array of rows.
 
@@ -95,6 +96,9 @@ Stocks ranked by fund consensus: the number of distinct tracked funds holding th
     "weight_min": 0.38,
     "weight_max": 3.23,
     "rank": 1,
+    "rated_consensus": 18.25,
+    "weighted_consensus": 25.25,
+    "rated_funds": 15,
     "thesis": null,
     "pros": [],
     "cons": [],
@@ -110,6 +114,9 @@ Stocks ranked by fund consensus: the number of distinct tracked funds holding th
 | `consensus_score` | Distinct funds holding the stock (within `category` when given) |
 | `weight_avg` / `weight_min` / `weight_max` | Per-fund weight (% of fund NAV) across holding funds. Use these for display. |
 | `total_weight_sum` | Sum of weights across funds; for ordering only, **not meaningful to display** |
+| `rated_consensus` | Sum of CRISIL-rank weights over holding funds that have a rank (rank 1 = 1.5, 2 = 1.25, 3 = 1, 4 = 0.75, 5 = 0.5 by default; `ratings.crisil.consensus_weights`). Unrated funds add nothing. |
+| `weighted_consensus` | `rated_consensus` plus each unrated holding fund at the `unrated` weight (default 1). Shown as `rated (weighted)`. |
+| `rated_funds` | How many holding funds have a CRISIL rank |
 | `rank` | 1-based position in this ranking |
 | `thesis`, `pros`, `cons`, `last_analyzed_at` | Optional scrape-time AI thesis (`ai.scrape_thesis.enabled`); empty when disabled |
 | `stock_url`, `metrics` | Stock page and scraped metrics; `null` for the default (API) source |

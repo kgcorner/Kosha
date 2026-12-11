@@ -26,6 +26,15 @@ export interface LeaderboardRow {
   weight_min: number | null;
   /** Highest per-fund Assets % across the funds holding the stock; `null` if none publish one. */
   weight_max: number | null;
+  /**
+   * Rating-weighted consensus over CRISIL-ranked holding funds only (rank 1 =
+   * 1.5 … rank 5 = 0.5 by default). Within the category when filtering.
+   */
+  rated_consensus?: number | null;
+  /** `rated_consensus` plus each unranked holding fund at weight 1. */
+  weighted_consensus?: number | null;
+  /** Holding funds that have a CRISIL rank. */
+  rated_funds?: number | null;
   /** 1-based ranking. Global by default; recomputed within the category when filtering. */
   rank: number;
   /** Canonical stock detail page the metrics were scraped from; `null` if none captured. */
