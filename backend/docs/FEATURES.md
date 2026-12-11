@@ -420,7 +420,8 @@ Environment variables override `config/*.json`: `APP_CONFIG`, `SCRAPING_CONFIG`,
 | `scrape_cron` | `0 6 * * *` | Scheduled scrape (node-cron expression); empty disables. |
 | `ai.base_url` | `https://openrouter.ai/api/v1` | OpenAI-compatible endpoint (LM Studio: `http://127.0.0.1:1234/v1`, Ollama: `http://127.0.0.1:11434/v1`). |
 | `ai.api_key_env` | `OPENROUTER_API_KEY` | Env var holding the API key; omit for local servers. |
-| `ai.model` | `google/gemini-2.5-flash` | Model id sent to the endpoint. |
+| `ai.model` | `deepseek/deepseek-v4-flash-0731` | Model id sent to the endpoint. |
+| `ai.fallback_models` | `["google/gemini-3.1-flash-lite"]` | OpenRouter only: tried in order if `ai.model` is down or rate-limited (sent as OpenRouter's `models` list). The verdict records the model that actually answered. `[]` for none; ignored by other endpoints. |
 | `ai.temperature` / `ai.max_output_tokens` / `ai.timeout_ms` | `0.2` / `4096` / `120000` | Generation settings. |
 | `ai.scrape_thesis.enabled` | `false` | Also generate a short thesis for top stocks during each scrape. |
 | `ai.scrape_thesis.top_stock_limit` | `20` | Max un-analyzed stocks given a thesis per run. |

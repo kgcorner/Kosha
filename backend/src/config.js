@@ -33,7 +33,10 @@ export function loadConfig() {
 export const AI_DEFAULTS = Object.freeze({
   base_url: "https://openrouter.ai/api/v1",
   api_key_env: "OPENROUTER_API_KEY",
-  model: "google/gemini-2.5-flash",
+  // DeepSeek V4 Flash: strong reasoning and JSON-schema output at a low price.
+  model: "deepseek/deepseek-v4-flash-0731",
+  // OpenRouter tries these in order if the model is down or rate-limited.
+  fallback_models: Object.freeze(["google/gemini-3.1-flash-lite"]),
   temperature: 0.2,
   max_output_tokens: 4096,
   timeout_ms: 120000,
@@ -47,7 +50,8 @@ export const AI_DEFAULTS = Object.freeze({
  *   "ai": {
  *     "base_url": "https://openrouter.ai/api/v1",   // or http://127.0.0.1:1234/v1 (LM Studio)
  *     "api_key_env": "OPENROUTER_API_KEY",          // env var holding the key; omit for local servers
- *     "model": "google/gemini-2.5-flash",
+ *     "model": "deepseek/deepseek-v4-flash-0731",
+ *     "fallback_models": ["google/gemini-3.1-flash-lite"],  // OpenRouter only; [] for none
  *     "scrape_thesis": { "enabled": false, "top_stock_limit": 20 }
  *   }
  *
@@ -91,6 +95,7 @@ export function normalizeAiConfig(app = {}, warn = console.warn) {
     base_url,
     api_key_env,
     model: pick("model"),
+    fallback_models: [...(pick("fallback_models") ?? [])],
     temperature: pick("temperature"),
     max_output_tokens: pick("max_output_tokens"),
     timeout_ms: pick("timeout_ms"),

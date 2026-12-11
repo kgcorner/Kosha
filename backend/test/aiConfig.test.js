@@ -15,6 +15,13 @@ test("the shipped config/app.json has the current ai shape and needs no translat
   assert.equal(ai.base_url, "https://openrouter.ai/api/v1");
   assert.equal(ai.api_key_env, "OPENROUTER_API_KEY");
   assert.equal(ai.scrape_thesis.enabled, false);
+  // google/gemini-2.5-flash was withdrawn from OpenRouter (Dec 2026).
+  assert.equal(ai.model, "deepseek/deepseek-v4-flash-0731");
+  assert.deepEqual(ai.fallback_models, ["google/gemini-3.1-flash-lite"]);
+  const provider = createLlmProvider(ai, { OPENROUTER_API_KEY: "k" });
+  assert.deepEqual(provider.modelFields(), {
+    models: ["deepseek/deepseek-v4-flash-0731", "google/gemini-3.1-flash-lite"]
+  });
 });
 
 test("the legacy ai block is translated to a working local OpenAI-compatible setup", () => {

@@ -328,7 +328,7 @@ AI decision support for one stock. Combines the fund signal with the stock's fun
     "what_would_change_view": ["Several funds exiting in the next disclosure"],
     "data_gaps": ["Shareholding data is stale"]
   },
-  "model": { "provider": "openrouter", "model": "google/gemini-2.5-flash" },
+  "model": { "provider": "openrouter", "model": "deepseek/deepseek-v4-flash-0731" },
   "generated_at": "2026-10-28 03:45:10",
   "cached": false,
   "inputs": {
@@ -374,7 +374,7 @@ Real response without an LLM key:
 
 | Setup | `base_url` | `api_key_env` | `model` example |
 |---|---|---|---|
-| OpenRouter (default) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `google/gemini-2.5-flash` |
+| OpenRouter (default) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4-flash-0731` (fallback `google/gemini-3.1-flash-lite`) |
 | LM Studio | `http://127.0.0.1:1234/v1` | — | id of the loaded model |
 | Ollama | `http://127.0.0.1:11434/v1` | — | `gemma3:27b` |
 

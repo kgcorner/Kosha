@@ -32,7 +32,7 @@ Any OpenAI-compatible endpoint works; configure the `ai` block in `config/app.js
 
 | Setup | `base_url` | `api_key_env` | `model` example |
 |---|---|---|---|
-| OpenRouter (default) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `google/gemini-2.5-flash` |
+| OpenRouter (default) | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4-flash-0731`, falling back to `google/gemini-3.1-flash-lite` |
 | LM Studio (local) | `http://127.0.0.1:1234/v1` | — | the loaded model's id |
 | Ollama (local) | `http://127.0.0.1:11434/v1` | — | `gemma3:27b` |
 

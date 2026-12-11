@@ -111,7 +111,8 @@ export class StockAnalysisService {
     const analysis = validateAnalysis(result, allowed);
     const row = this.repositories.analyses.upsert(stockId, held, {
       provider: model.provider,
-      model: model.model,
+      // Record the model that answered: on OpenRouter a fallback may have.
+      model: this.llm.lastModel ?? model.model,
       inputHash,
       result: analysis
     });
