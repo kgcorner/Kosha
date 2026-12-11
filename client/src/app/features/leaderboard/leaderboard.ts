@@ -15,6 +15,29 @@ export const DEFAULT_PAGE_SIZE = 20;
 
 type SortKey = 'rank' | 'consensus';
 
+/** localStorage key for the leaderboard's "Rank by" choice. */
+export const RANK_BY_STORAGE_KEY = 'kosha.leaderboardRankBy';
+export const DEFAULT_RANK_BY: LeaderboardSort = 'weighted';
+
+function readRankBy(): LeaderboardSort {
+  try {
+    const value = globalThis.localStorage?.getItem(RANK_BY_STORAGE_KEY);
+    return value === 'consensus' || value === 'rated' || value === 'weighted'
+      ? value
+      : DEFAULT_RANK_BY;
+  } catch {
+    return DEFAULT_RANK_BY;
+  }
+}
+
+function saveRankBy(value: LeaderboardSort): void {
+  try {
+    globalThis.localStorage?.setItem(RANK_BY_STORAGE_KEY, value);
+  } catch {
+    // Storage may be unavailable; the choice still applies for this visit.
+  }
+}
+
 /** Category chips shown per row before collapsing the rest into "+N". */
 const MAX_CATEGORY_CHIPS = 3;
 
@@ -41,8 +64,11 @@ export class Leaderboard implements OnInit {
   protected readonly category = signal<string | null>(null);
   protected readonly categories = signal<string[]>([]);
   protected readonly sortKey = signal<SortKey>('rank');
-  /** Server-side ranking order (fund count, or a rating-weighted consensus). */
-  protected readonly rankBy = signal<LeaderboardSort>('consensus');
+  /**
+   * Server-side ranking order. Defaults to the rating-weighted consensus
+   * (CRISIL-ranked funds weighted, unranked at 1); the user's pick is remembered.
+   */
+  protected readonly rankBy = signal<LeaderboardSort>(readRankBy());
   protected readonly weightedLabel = formatWeightedConsensus;
   protected readonly sortDir = signal<'asc' | 'desc'>('asc');
   protected readonly search = signal('');
@@ -131,6 +157,7 @@ export class Leaderboard implements OnInit {
   /** Re-rank on the server and return to page 1. */
   protected changeRankBy(value: string): void {
     this.rankBy.set(value as LeaderboardSort);
+    saveRankBy(this.rankBy());
     this.offset.set(0);
     this.sortKey.set('rank');
     this.sortDir.set('asc');

@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { errorInterceptor } from '../../core/error.interceptor';
 import { LeaderboardRow } from '../../core/models/leaderboard-row';
-import { Leaderboard } from './leaderboard';
+import { Leaderboard, RANK_BY_STORAGE_KEY } from './leaderboard';
 
 function row(partial: Partial<LeaderboardRow>): LeaderboardRow {
   return {
@@ -412,17 +412,50 @@ describe('Leaderboard', () => {
     expect(cell.getAttribute('title')).toBe('7 of 20 holding funds have a CRISIL rank');
   });
 
-  it('re-ranks on the server by the chosen consensus and returns to page 1', () => {
+  it('ranks by weighted consensus by default', () => {
+    const fixture = TestBed.createComponent(Leaderboard);
+    fixture.detectChanges();
+    flushInit({ 'Large Cap': '' });
+    const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
+    expect(request.request.params.get('sort')).toBe('weighted');
+    request.flush([row({ name: 'Infosys' })]);
+    fixture.detectChanges();
+
+    const select = rankBySelect(fixture);
+    expect(select.value).toBe('weighted');
+    const header = [...(fixture.nativeElement as HTMLElement).querySelectorAll('th')].find((th) =>
+      th.textContent?.includes('Rated (weighted)'),
+    );
+    expect(header?.classList.contains('col-active')).toBe(true);
+  });
+
+  it('re-ranks on the server by the chosen order, returns to page 1 and remembers it', () => {
     const fixture = createWithRows([row({ name: 'Infosys' })]);
-    const select = [...(fixture.nativeElement as HTMLElement).querySelectorAll('label.field')]
-      .find((label) => label.textContent?.includes('Rank by'))
-      ?.querySelector('select') as HTMLSelectElement;
-    select.value = 'weighted';
+    const select = rankBySelect(fixture);
+    select.value = 'consensus';
     select.dispatchEvent(new Event('change'));
 
     const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
-    expect(request.request.params.get('sort')).toBe('weighted');
+    // Fund count is the API default, so no sort parameter is sent.
+    expect(request.request.params.get('sort')).toBeNull();
     expect(request.request.params.get('offset')).toBe('0');
     request.flush([row({ name: 'Infosys' })]);
+    expect(localStorage.getItem(RANK_BY_STORAGE_KEY)).toBe('consensus');
   });
+
+  it('restores a remembered order', () => {
+    localStorage.setItem(RANK_BY_STORAGE_KEY, 'rated');
+    const fixture = TestBed.createComponent(Leaderboard);
+    fixture.detectChanges();
+    flushInit({ 'Large Cap': '' });
+    const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
+    expect(request.request.params.get('sort')).toBe('rated');
+    request.flush([]);
+  });
+
+  function rankBySelect(fixture: { nativeElement: unknown }): HTMLSelectElement {
+    return [...(fixture.nativeElement as HTMLElement).querySelectorAll('label.field')]
+      .find((label) => label.textContent?.includes('Rank by'))
+      ?.querySelector('select') as HTMLSelectElement;
+  }
 });
