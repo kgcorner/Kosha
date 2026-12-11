@@ -301,9 +301,18 @@
 }
 
 .weighted {
-  font-weight: 600;
-  color: var(--text-strong);
+  color: var(--text);
   white-space: nowrap;
+
+  &__all {
+    color: var(--text-muted);
+  }
+
+  // The figure the leaderboard is ranked by.
+  &__key {
+    font-weight: 750;
+    color: var(--text-strong);
+  }
 }
 
 // The column the server is ranking by.
