@@ -252,8 +252,8 @@
 // Phones: drop the least useful columns so the stock and its consensus fit.
 @media (max-width: 720px) {
   .col-analyzed,
-  .leaderboard td:nth-child(5),
-  .leaderboard th:nth-child(5) {
+  .leaderboard td:nth-child(6),
+  .leaderboard th:nth-child(6) {
     display: none;
   }
 
@@ -298,4 +298,15 @@
   .toolbar .field:first-child {
     flex: 1 1 100%;
   }
+}
+
+.weighted {
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+
+// The column the server is ranking by.
+.col-active {
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
 }

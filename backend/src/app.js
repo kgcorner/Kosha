@@ -13,7 +13,8 @@ export function createApp(dependencies) {
       ? 409
       : message.startsWith("Pagination") || message.startsWith("Unknown dry-run category") ||
           message.startsWith("Unknown fundamentals section") || message.startsWith("Invalid CRISIL") ||
-          message.startsWith("No CRISIL rankings found") || message.startsWith("CRISIL import needs")
+          message.startsWith("No CRISIL rankings found") || message.startsWith("CRISIL import needs") ||
+          message.startsWith("Unknown leaderboard sort")
         ? 400
         : 500;
     response.status(status).json({ error: message });

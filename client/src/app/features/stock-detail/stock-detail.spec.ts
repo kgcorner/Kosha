@@ -55,6 +55,9 @@ function detail(partial: Partial<StockDetailModel> = {}): StockDetailModel {
       weight_avg: 2,
       weight_min: 1.5,
       weight_max: 2.5,
+      rated_consensus: 1.5,
+      weighted_consensus: 2.5,
+      rated_funds: 1,
       categories: [
         { category: 'Small Cap', funds_holding: 1, funds_in_category: 4, weight_avg: 2.5 },
       ],
@@ -196,6 +199,8 @@ describe('StockDetail', () => {
       'Analysis',
     );
     expect(text).toContain('Fetch fundamentals');
+    expect(text).toContain('1.5 (2.5)');
+    expect(text).toContain('1 rated funds');
 
     openTab(fixture, 'Fund holdings');
     expect(host.textContent).toContain('Alpha Small Cap Fund');

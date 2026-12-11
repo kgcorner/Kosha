@@ -23,7 +23,11 @@ export interface LeaderboardQuery {
   offset?: number;
   /** Fund category to scope the ranking to, e.g. `"Small Cap"`. Omit for all funds. */
   category?: string;
+  /** Ranking order: fund count (default), rated-only or rated+unrated weighted consensus. */
+  sort?: LeaderboardSort;
 }
+
+export type LeaderboardSort = 'consensus' | 'rated' | 'weighted';
 
 /**
  * Single HTTP gateway to the Stock Recommender backend. Every method returns a
@@ -42,6 +46,9 @@ export class ApiService {
       .set('offset', String(clamp(query.offset ?? 0, 0, LEADERBOARD_OFFSET_MAX)));
     if (query.category) {
       params = params.set('category', query.category);
+    }
+    if (query.sort && query.sort !== 'consensus') {
+      params = params.set('sort', query.sort);
     }
     return this.http.get<LeaderboardRow[]>(`${this.basePath}/stocks/leaderboard`, { params });
   }
@@ -97,7 +104,10 @@ export class ApiService {
    * backend saves it only if it returns the expected JSON format.
    */
   fetchCrisil(url?: string): Observable<CrisilReport> {
-    return this.http.post<CrisilReport>(`${this.basePath}/ratings/crisil/fetch`, url ? { url } : {});
+    return this.http.post<CrisilReport>(
+      `${this.basePath}/ratings/crisil/fetch`,
+      url ? { url } : {},
+    );
   }
 
   /** Fallback: upload the endpoint's JSON (`{ docs: [...] }`) saved from the browser. */

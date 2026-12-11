@@ -3,8 +3,8 @@
     <h1 class="page-heading">Consensus leaderboard</h1>
     <p class="page-subtitle">
       Stocks that the most actively managed mutual funds hold. The gold bar is the share of tracked
-      funds holding each stock; weight is what an average holding fund allocates to it. Pick a
-      category to rank within it.
+      funds holding each stock. Rated (weighted) counts those funds by CRISIL rank (rank 1 = 1.5 …
+      rank 5 = 0.5): first rated funds only, then with unrated funds at 1.
     </p>
   </div>
 </header>
@@ -32,6 +32,19 @@
       @for (name of categories(); track name) {
         <option [value]="name">{{ name }}</option>
       }
+    </select>
+  </label>
+
+  <label class="field">
+    <span class="field__label">Rank by</span>
+    <select
+      class="field__input"
+      [value]="rankBy()"
+      (change)="changeRankBy($any($event.target).value)"
+    >
+      <option value="consensus">Funds holding</option>
+      <option value="rated">Rated consensus</option>
+      <option value="weighted">Weighted consensus</option>
     </select>
   </label>
 
@@ -63,6 +76,7 @@
             <th scope="col">Rank</th>
             <th scope="col">Stock</th>
             <th scope="col">Funds holding</th>
+            <th scope="col" class="num">Rated (weighted)</th>
             <th scope="col" class="num">Avg weight</th>
             <th scope="col" class="num">Price</th>
             <th scope="col">Last analyzed</th>
@@ -71,7 +85,7 @@
         <tbody>
           @for (placeholder of [1, 2, 3, 4, 5]; track placeholder) {
             <tr>
-              @for (cell of [1, 2, 3, 4, 5, 6]; track cell) {
+              @for (cell of [1, 2, 3, 4, 5, 6, 7]; track cell) {
                 <td><span class="skeleton"></span></td>
               }
             </tr>
@@ -130,6 +144,14 @@
                     <span aria-hidden="true">{{ sortDir() === 'asc' ? '▲' : '▼' }}</span>
                   }
                 </button>
+              </th>
+              <th
+                scope="col"
+                class="num"
+                [class.col-active]="rankBy() !== 'consensus'"
+                title="Funds counted by CRISIL rank (rank 1 = 1.5 … rank 5 = 0.5): rated funds only, then including unrated funds at 1"
+              >
+                Rated (weighted)
               </th>
               <th scope="col" class="num">Avg weight</th>
               <th scope="col" class="num">Price</th>
@@ -206,6 +228,18 @@
                       }
                     </span>
                   </div>
+                </td>
+                <td
+                  class="num weighted"
+                  [class.col-active]="rankBy() !== 'consensus'"
+                  [attr.title]="
+                    (row.rated_funds ?? 0) +
+                    ' of ' +
+                    row.consensus_score +
+                    ' holding funds have a CRISIL rank'
+                  "
+                >
+                  {{ weightedLabel(row.rated_consensus, row.weighted_consensus) }}
                 </td>
                 <td class="num weight">
                   <span class="weight__avg">{{ weightAvgLabel(row) }}</span>

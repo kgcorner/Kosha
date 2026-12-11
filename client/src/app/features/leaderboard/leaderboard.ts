@@ -1,7 +1,8 @@
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { ApiService } from '../../core/api';
+import { ApiService, LeaderboardSort } from '../../core/api';
+import { formatWeightedConsensus } from '../../core/format-consensus';
 import { DataRefreshService } from '../../core/data-refresh';
 import { isExcludedStockName } from '../../core/excluded-names';
 import { formatTimestamp } from '../../core/format-timestamp';
@@ -40,6 +41,9 @@ export class Leaderboard implements OnInit {
   protected readonly category = signal<string | null>(null);
   protected readonly categories = signal<string[]>([]);
   protected readonly sortKey = signal<SortKey>('rank');
+  /** Server-side ranking order (fund count, or a rating-weighted consensus). */
+  protected readonly rankBy = signal<LeaderboardSort>('consensus');
+  protected readonly weightedLabel = formatWeightedConsensus;
   protected readonly sortDir = signal<'asc' | 'desc'>('asc');
   protected readonly search = signal('');
   protected readonly expandedId = signal<number | null>(null);
@@ -102,6 +106,7 @@ export class Leaderboard implements OnInit {
         limit: this.pageSize(),
         offset: this.offset(),
         category: this.category() ?? undefined,
+        sort: this.rankBy(),
       })
       .subscribe({
         next: (rows) => {
@@ -119,6 +124,16 @@ export class Leaderboard implements OnInit {
   protected changeCategory(value: string): void {
     this.category.set(value === '' ? null : value);
     this.offset.set(0);
+    this.expandedId.set(null);
+    this.load();
+  }
+
+  /** Re-rank on the server and return to page 1. */
+  protected changeRankBy(value: string): void {
+    this.rankBy.set(value as LeaderboardSort);
+    this.offset.set(0);
+    this.sortKey.set('rank');
+    this.sortDir.set('asc');
     this.expandedId.set(null);
     this.load();
   }

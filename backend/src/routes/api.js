@@ -1,16 +1,23 @@
 import { Router } from "express";
 import { serializeJob } from "../services/scrapeJob.js";
 import { DRY_RUN_DEFAULT_LIMIT, DRY_RUN_MAX_LIMIT } from "../services/scrapeDryRun.js";
+import { DEFAULT_CONSENSUS_WEIGHTS } from "../db/repositories.js";
 
 export function createApiRouter({ repositories, scrapeJob, dryRunService, fundamentalsService = null, analysisService = null, ratingService = null }) {
   const router = Router();
+  const consensusWeights = () => ratingService?.consensusWeights() ?? DEFAULT_CONSENSUS_WEIGHTS;
 
   router.get("/stocks/leaderboard", (request, response, next) => {
     try {
       const limit = parseInteger(request.query.limit, 20, 1, 100);
       const offset = parseInteger(request.query.offset, 0, 0, 1000000);
       const category = parseCategory(request.query.category);
-      response.json(repositories.aggregation.leaderboard(limit, offset, category));
+      const sort = typeof request.query.sort === "string" && request.query.sort !== ""
+        ? request.query.sort
+        : "consensus";
+      response.json(
+        repositories.aggregation.leaderboard(limit, offset, category, { sort, weights: consensusWeights() })
+      );
     } catch (error) {
       next(error);
     }
@@ -26,7 +33,7 @@ export function createApiRouter({ repositories, scrapeJob, dryRunService, fundam
       if (!detail) {
         return response.status(404).json({ error: `Stock #${request.params.id} not found` });
       }
-      response.json({ ...detail, fund_signal: repositories.aggregation.signalFor(id) });
+      response.json({ ...detail, fund_signal: repositories.aggregation.signalFor(id, consensusWeights()) });
     } catch (error) {
       next(error);
     }

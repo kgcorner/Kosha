@@ -78,6 +78,8 @@ Each tracked fund can carry its **CRISIL Mutual Fund Ranking** (CMFR, 1 = top 10
 4. Funds are matched by normalised name (CRISIL's `displayName`, without the plan suffix): same fund house required, preferred plan (`ratings.crisil.plan`), a small penalty for a mismatched category, and a minimum score (`ratings.crisil.min_score`, default 0.85) computed on the words after the shared fund-house prefix. `config/crisil.overrides.json` fixes names that don't match automatically.
 5. Mapping re-runs after every scrape's fund discovery (failures there never fail the scrape). `npm run crisil:import -- --rematch` re-runs it by hand. `GET /api/ratings/crisil` lists unmatched and weakly matched funds, `near_misses` (unmatched funds with a similar CRISIL name of the same fund house and category: likely renames for the overrides file) and `unused_rankings` (CRISIL rows that matched no fund, index funds/ETFs excluded). A fund ranked by CRISIL that appears in neither list wasn't in the fetched data. Name cleanup drops plan/option words, "Tax Saver", and former-name notes ("(erstwhile …", "formerly known as …"), even when the bracket isn't closed.
 
+**Rating-weighted consensus.** Besides the plain fund count, each stock gets two weighted figures, computed live from the current ratings (no recompute needed after a CRISIL fetch): `rated_consensus` sums each *ranked* holding fund's weight (rank 1 → 1.5, 2 → 1.25, 3 → 1, 4 → 0.75, 5 → 0.5), and `weighted_consensus` adds each unranked holding fund at 1. The UI shows them as `rated (weighted)`, e.g. `77 (233)`; the leaderboard can rank by either (`?sort=rated|weighted`). Weights are configurable in `ratings.crisil.consensus_weights`. Within a category filter, only that category's funds count.
+
 Ranks are quarterly and backward-looking: use them as a filter, not a buy signal. Imported data stays in the local database; don't commit CRISIL's data to the public repo.
 
 ---
@@ -426,6 +428,7 @@ Environment variables override `config/*.json`: `APP_CONFIG`, `SCRAPING_CONFIG`,
 | `ratings.crisil.min_score` | `0.85` | Minimum name similarity (0–1) for an automatic match. |
 | `ratings.crisil.url` | CRISIL's `mf_rating.mfRating.json` endpoint | Default ranking endpoint. A URL saved from the Funds page replaces it (stored in the database). |
 | `ratings.crisil.fetch_cron` | `30 7 * * 1` | Scheduled fetch (Mondays 07:30); empty disables. |
+| `ratings.crisil.consensus_weights` | `{"1":1.5,"2":1.25,"3":1,"4":0.75,"5":0.5,"unrated":1}` | Weight per CRISIL rank, and for unranked funds, in the weighted consensus. Validated at startup (0–100). |
 | `ratings.crisil.overrides_path` | `./config/crisil.overrides.json` | Manual `"Kosha fund name": "CRISIL scheme name" \| null` mappings. |
 | scraping `source` | `groww` | Registered adapter to use (`groww` or `moneycontrol`). |
 | scraping `categories[]` | 7 Groww categories | `{ category, url, xpath? }`; `xpath` falls back to `selectors.mf_list_page.fund_row`. |

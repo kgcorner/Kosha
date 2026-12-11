@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 
 import { ApiService } from '../../core/api';
+import { formatWeightedConsensus } from '../../core/format-consensus';
 import { formatTimestamp } from '../../core/format-timestamp';
 import { LoadState } from '../../core/models/load-state';
 import { StockAnalysis } from '../../core/models/stock-analysis';
@@ -71,6 +72,7 @@ export class StockDetail {
   readonly stockId = input.required<string>();
 
   protected readonly timestamp = formatTimestamp;
+  protected readonly weightedLabel = formatWeightedConsensus;
 
   protected readonly state = signal<LoadState>('idle');
   protected readonly detail = signal<StockDetailModel | null>(null);

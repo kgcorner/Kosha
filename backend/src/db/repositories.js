@@ -1,3 +1,55 @@
+/**
+ * Rating-weighted consensus: each holding fund counts by its CRISIL rank
+ * instead of 1. `rated_consensus` sums only ranked funds; `weighted_consensus`
+ * also counts unranked funds at `unrated` (default 1).
+ */
+export const DEFAULT_CONSENSUS_WEIGHTS = Object.freeze({
+  1: 1.5,
+  2: 1.25,
+  3: 1,
+  4: 0.75,
+  5: 0.5,
+  unrated: 1
+});
+
+/** Leaderboard orderings: by fund count (default), or by either weighted figure. */
+export const LEADERBOARD_SORTS = Object.freeze(["consensus", "weighted", "rated"]);
+
+/** Validate weights and return them as plain finite numbers (safe to inline in SQL). */
+export function normaliseConsensusWeights(weights = {}) {
+  const merged = { ...DEFAULT_CONSENSUS_WEIGHTS, ...weights };
+  const out = {};
+  for (const key of ["1", "2", "3", "4", "5", "unrated"]) {
+    const value = Number(merged[key]);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      throw new Error(`Invalid consensus weight for "${key}": ${merged[key]}`);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+// SQL weight of one holding given its fund's CRISIL rank `r.rank` (NULL when
+// unranked). Numbers come from normaliseConsensusWeights, never user text.
+function rankWeightSql(weights) {
+  return `CASE r.rank WHEN 1 THEN ${weights[1]} WHEN 2 THEN ${weights[2]} WHEN 3 THEN ${weights[3]} ` +
+    `WHEN 4 THEN ${weights[4]} WHEN 5 THEN ${weights[5]} END`;
+}
+
+// Per-stock weighted consensus over all holdings, or one category's holdings.
+function weightedConsensusSql(weights, { category = false } = {}) {
+  const weight = rankWeightSql(weights);
+  return `
+    SELECT h.stock_id,
+           ROUND(COALESCE(SUM(${weight}), 0), 2) AS rated_consensus,
+           ROUND(SUM(COALESCE(${weight}, ${weights.unrated})), 2) AS weighted_consensus,
+           COUNT(r.fund_id) AS rated_funds
+    FROM fund_holdings h
+    ${category ? "JOIN funds wf ON wf.id = h.fund_id AND wf.category = ?" : ""}
+    LEFT JOIN fund_ratings r ON r.fund_id = h.fund_id AND r.agency = 'crisil'
+    GROUP BY h.stock_id`;
+}
+
 export function createRepositories(db) {
   const upsertFund = db.prepare(`
     INSERT INTO funds (name, url, category) VALUES (@name, @url, @category)
@@ -391,11 +443,22 @@ export function createRepositories(db) {
       // Kosha's own signal for one stock — how many tracked funds hold it,
       // overall and per category — so the LLM can weigh fund-manager consensus
       // alongside fundamentals.
-      signalFor(stockId) {
-        const overall = db.prepare(`
+      signalFor(stockId, weights = DEFAULT_CONSENSUS_WEIGHTS) {
+        const w = normaliseConsensusWeights(weights);
+        const weight = rankWeightSql(w);
+        const overallRow = db.prepare(`
           SELECT consensus_score AS funds_holding, rank, weight_avg, weight_min, weight_max
           FROM stock_aggregations WHERE stock_id = ?
         `).get(stockId) ?? null;
+        const weighted = db.prepare(`
+          SELECT ROUND(COALESCE(SUM(${weight}), 0), 2) AS rated_consensus,
+                 ROUND(COALESCE(SUM(COALESCE(${weight}, ${w.unrated})), 0), 2) AS weighted_consensus,
+                 COUNT(r.fund_id) AS rated_funds
+          FROM fund_holdings h
+          LEFT JOIN fund_ratings r ON r.fund_id = h.fund_id AND r.agency = 'crisil'
+          WHERE h.stock_id = ?
+        `).get(stockId);
+        const overall = overallRow ? { ...overallRow, ...weighted } : null;
         const categories = db.prepare(`
           SELECT f.category,
                  COUNT(DISTINCT h.fund_id) AS funds_holding,
@@ -452,15 +515,26 @@ export function createRepositories(db) {
        * `categories` per row lists every category holding the stock, so the UI
        * can show which caps a stock belongs to.
        */
-      leaderboard(limit, offset, category = null) {
-        const rows = this._leaderboardStatement(category).all(
+      leaderboard(limit, offset, category = null, { sort = "consensus", weights = DEFAULT_CONSENSUS_WEIGHTS } = {}) {
+        if (!LEADERBOARD_SORTS.includes(sort)) {
+          throw new Error(`Unknown leaderboard sort "${sort}" (use ${LEADERBOARD_SORTS.join(", ")})`);
+        }
+        const w = normaliseConsensusWeights(weights);
+        const rows = this._leaderboardStatement(category, sort, w).all(
           ...this._leaderboardBindings(category),
           limit,
           offset
         );
         return rows.map((item) => this._toLeaderboardRow(item));
       },
-      _leaderboardStatement(category) {
+      // Window ordering for `rank`. Ties fall back to fund count, then weight.
+      _rankOrder(sort, { count, weightSum, name }) {
+        const base = `${count} DESC, ${weightSum} DESC, ${name} ASC`;
+        if (sort === "weighted") return `COALESCE(w.weighted_consensus, 0) DESC, ${base}`;
+        if (sort === "rated") return `COALESCE(w.rated_consensus, 0) DESC, ${base}`;
+        return base;
+      },
+      _leaderboardStatement(category, sort, weights) {
         if (category) {
           return db.prepare(`
             SELECT s.id AS stock_id, s.name, s.url AS stock_url,
@@ -469,10 +543,15 @@ export function createRepositories(db) {
                    AVG(CASE WHEN scoped.weight_percentage > 0 THEN scoped.weight_percentage END) AS weight_avg,
                    MIN(CASE WHEN scoped.weight_percentage > 0 THEN scoped.weight_percentage END) AS weight_min,
                    MAX(CASE WHEN scoped.weight_percentage > 0 THEN scoped.weight_percentage END) AS weight_max,
+                   MAX(w.rated_consensus) AS rated_consensus,
+                   MAX(w.weighted_consensus) AS weighted_consensus,
+                   MAX(w.rated_funds) AS rated_funds,
                    ROW_NUMBER() OVER (
-                     ORDER BY COUNT(DISTINCT scoped.fund_id) DESC,
-                              COALESCE(SUM(scoped.weight_percentage), 0) DESC,
-                              s.name ASC
+                     ORDER BY ${this._rankOrder(sort, {
+                       count: "COUNT(DISTINCT scoped.fund_id)",
+                       weightSum: "COALESCE(SUM(scoped.weight_percentage), 0)",
+                       name: "s.name"
+                     }).replaceAll("w.rated_consensus", "MAX(w.rated_consensus)").replaceAll("w.weighted_consensus", "MAX(w.weighted_consensus)")}
                    ) AS rank,
                    a.ai_thesis AS thesis, a.ai_pros AS pros, a.ai_cons AS cons,
                    a.last_analyzed_at,
@@ -484,6 +563,7 @@ export function createRepositories(db) {
             FROM fund_holdings scoped
             JOIN stocks s ON s.id = scoped.stock_id
             JOIN funds f ON f.id = scoped.fund_id AND f.category = ?
+            LEFT JOIN (${weightedConsensusSql(weights, { category: true })}) w ON w.stock_id = s.id
             LEFT JOIN stock_aggregations a ON a.stock_id = s.id
             LEFT JOIN stock_metrics m ON m.stock_id = s.id
             GROUP BY s.id
@@ -491,10 +571,19 @@ export function createRepositories(db) {
             LIMIT ? OFFSET ?
           `);
         }
+        // Default order keeps the stored global rank; a weighted sort re-ranks.
+        const rank = sort === "consensus"
+          ? "a.rank"
+          : `ROW_NUMBER() OVER (ORDER BY ${this._rankOrder(sort, {
+              count: "a.consensus_score",
+              weightSum: "a.total_weight_sum",
+              name: "s.name"
+            })})`;
         return db.prepare(`
           SELECT s.id AS stock_id, s.name, s.url AS stock_url,
                  a.consensus_score, a.total_weight_sum,
-                 a.weight_avg, a.weight_min, a.weight_max, a.rank,
+                 a.weight_avg, a.weight_min, a.weight_max, ${rank} AS rank,
+                 w.rated_consensus, w.weighted_consensus, w.rated_funds,
                  a.ai_thesis AS thesis, a.ai_pros AS pros, a.ai_cons AS cons,
                  a.last_analyzed_at,
                  m.metrics AS metrics,
@@ -504,13 +593,15 @@ export function createRepositories(db) {
                    WHERE fh2.stock_id = s.id AND f2.category IS NOT NULL) AS categories
           FROM stock_aggregations a
           JOIN stocks s ON s.id = a.stock_id
+          LEFT JOIN (${weightedConsensusSql(weights)}) w ON w.stock_id = s.id
           LEFT JOIN stock_metrics m ON m.stock_id = s.id
-          ORDER BY a.rank
+          ORDER BY rank
           LIMIT ? OFFSET ?
         `);
       },
+      // The category is bound twice: once for the weighted subquery, once for scoping.
       _leaderboardBindings(category) {
-        return category ? [category] : [];
+        return category ? [category, category] : [];
       },
       _toLeaderboardRow(item) {
         return {
