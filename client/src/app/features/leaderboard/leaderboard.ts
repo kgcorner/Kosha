@@ -2,7 +2,7 @@ import { Component, OnInit, computed, effect, inject, signal } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import { ApiService, LeaderboardSort } from '../../core/api';
-import { formatWeightedConsensus } from '../../core/format-consensus';
+import { formatConsensusNumber } from '../../core/format-consensus';
 import { DataRefreshService } from '../../core/data-refresh';
 import { isExcludedStockName } from '../../core/excluded-names';
 import { formatTimestamp } from '../../core/format-timestamp';
@@ -15,9 +15,16 @@ export const DEFAULT_PAGE_SIZE = 20;
 
 type SortKey = 'rank' | 'consensus';
 
-/** localStorage key for the leaderboard's "Rank by" choice. */
-export const RANK_BY_STORAGE_KEY = 'kosha.leaderboardRankBy';
-export const DEFAULT_RANK_BY: LeaderboardSort = 'weighted';
+/**
+ * localStorage key for the leaderboard's "Rank by" choice. Versioned: v2 when
+ * the default became "rated", so earlier saved picks don't override it.
+ */
+export const RANK_BY_STORAGE_KEY = 'kosha.leaderboardRankBy.v2';
+/**
+ * Rank by the consensus of CRISIL-ranked funds (rank 1 = 1.5 … 5 = 0.5): the
+ * driving signal. The weighted figure (unranked funds at 1) is for reference.
+ */
+export const DEFAULT_RANK_BY: LeaderboardSort = 'rated';
 
 function readRankBy(): LeaderboardSort {
   try {
@@ -69,7 +76,7 @@ export class Leaderboard implements OnInit {
    * (CRISIL-ranked funds weighted, unranked at 1); the user's pick is remembered.
    */
   protected readonly rankBy = signal<LeaderboardSort>(readRankBy());
-  protected readonly weightedLabel = formatWeightedConsensus;
+  protected readonly consensusNumber = formatConsensusNumber;
   protected readonly sortDir = signal<'asc' | 'desc'>('asc');
   protected readonly search = signal('');
   protected readonly expandedId = signal<number | null>(null);

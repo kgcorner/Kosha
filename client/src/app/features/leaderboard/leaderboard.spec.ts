@@ -409,20 +409,22 @@ describe('Leaderboard', () => {
       'tbody tr td',
     )[3] as HTMLElement;
     expect(cell.textContent?.trim()).toBe('8.25 (23.25)');
+    // Ranked by the rated figure by default, so that one is emphasised.
+    expect(cell.querySelector('.weighted__key')?.textContent?.trim()).toBe('8.25');
     expect(cell.getAttribute('title')).toBe('7 of 20 holding funds have a CRISIL rank');
   });
 
-  it('ranks by weighted consensus by default', () => {
+  it('ranks by the rated-funds consensus by default', () => {
     const fixture = TestBed.createComponent(Leaderboard);
     fixture.detectChanges();
     flushInit({ 'Large Cap': '' });
     const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
-    expect(request.request.params.get('sort')).toBe('weighted');
+    expect(request.request.params.get('sort')).toBe('rated');
     request.flush([row({ name: 'Infosys' })]);
     fixture.detectChanges();
 
     const select = rankBySelect(fixture);
-    expect(select.value).toBe('weighted');
+    expect(select.value).toBe('rated');
     const header = [...(fixture.nativeElement as HTMLElement).querySelectorAll('th')].find((th) =>
       th.textContent?.includes('Rated (weighted)'),
     );
@@ -444,12 +446,12 @@ describe('Leaderboard', () => {
   });
 
   it('restores a remembered order', () => {
-    localStorage.setItem(RANK_BY_STORAGE_KEY, 'rated');
+    localStorage.setItem(RANK_BY_STORAGE_KEY, 'weighted');
     const fixture = TestBed.createComponent(Leaderboard);
     fixture.detectChanges();
     flushInit({ 'Large Cap': '' });
     const request = http.expectOne((req) => req.url === '/api/stocks/leaderboard');
-    expect(request.request.params.get('sort')).toBe('rated');
+    expect(request.request.params.get('sort')).toBe('weighted');
     request.flush([]);
   });
 
