@@ -104,7 +104,7 @@ Keys are read only from the environment, never from config files. Put them in `b
 
 Any OpenAI-compatible endpoint works. Set `ai.base_url`, `ai.api_key_env` and `ai.model` in `config/app.json`. Examples:
 
-- OpenRouter (default): `https://openrouter.ai/api/v1`, model `google/gemini-2.5-flash`
+- OpenRouter (default): `https://openrouter.ai/api/v1`, model `deepseek/deepseek-v4-flash-0731`, with `google/gemini-3.1-flash-lite` as an automatic fallback (`ai.fallback_models`). Change both in `backend/config/app.json`.
 - LM Studio: `http://127.0.0.1:1234/v1`
 - Ollama: `http://127.0.0.1:11434/v1`, for example `gemma3:27b`
 

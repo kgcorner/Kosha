@@ -5,7 +5,8 @@
   "ai": {
     "base_url": "https://openrouter.ai/api/v1",
     "api_key_env": "OPENROUTER_API_KEY",
-    "model": "google/gemini-2.5-flash",
+    "model": "deepseek/deepseek-v4-flash-0731",
+    "fallback_models": ["google/gemini-3.1-flash-lite"],
     "temperature": 0.2,
     "max_output_tokens": 4096,
     "timeout_ms": 120000,

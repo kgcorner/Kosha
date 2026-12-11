@@ -273,3 +273,56 @@ test("GET /api/stocks/:id/analysis returns the verdict and maps errors to status
     await new Promise((resolve) => bare.close(resolve));
   }
 });
+
+test("OpenRouter fallbacks go in a priority-ordered models list; the answering model is recorded", async () => {
+  let sent;
+  const provider = new OpenAICompatibleProvider({
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "deepseek/deepseek-v4-flash-0731",
+    fallbackModels: ["google/gemini-3.1-flash-lite", "deepseek/deepseek-v4-flash-0731", ""],
+    apiKey: "k",
+    fetch: async (_url, init) => {
+      sent = JSON.parse(init.body);
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ model: "google/gemini-3.1-flash-lite", choices: [{ message: { content: JSON.stringify(GOOD) } }] }),
+        text: async () => ""
+      };
+    }
+  });
+  const result = await provider.generateJson({ system: "s", prompt: "p", schema: { type: "object" } });
+  assert.equal(result.verdict, "BUY");
+  assert.deepEqual(sent.models, ["deepseek/deepseek-v4-flash-0731", "google/gemini-3.1-flash-lite"]);
+  assert.equal("model" in sent, false);
+  assert.equal(provider.lastModel, "google/gemini-3.1-flash-lite");
+  assert.deepEqual(provider.describe(), { provider: "openrouter", model: "deepseek/deepseek-v4-flash-0731" });
+});
+
+test("fallbacks are not sent to non-OpenRouter endpoints, and lastModel defaults to the model", async () => {
+  let sent;
+  const provider = new OpenAICompatibleProvider({
+    baseUrl: "http://127.0.0.1:1234/v1",
+    model: "local-model",
+    fallbackModels: ["other"],
+    fetch: async (_url, init) => {
+      sent = JSON.parse(init.body);
+      return chatResponse(GOOD);
+    }
+  });
+  await provider.generateJson({ system: "s", prompt: "p" });
+  assert.equal(sent.model, "local-model");
+  assert.equal("models" in sent, false);
+  assert.equal(provider.lastModel, "local-model");
+});
+
+test("analysis stores the model that actually answered", async () => {
+  const { db, stockId, llm, service } = setup();
+  try {
+    llm.lastModel = "google/gemini-3.1-flash-lite";
+    const result = await service.analyze(stockId);
+    assert.equal(result.model.model, "google/gemini-3.1-flash-lite");
+  } finally {
+    db.close();
+  }
+});

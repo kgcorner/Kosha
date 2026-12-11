@@ -2,7 +2,7 @@
  * LLM access through any OpenAI-compatible /chat/completions endpoint, so the
  * project is not tied to one vendor:
  *   OpenRouter  https://openrouter.ai/api/v1   (OPENROUTER_API_KEY; any model,
- *               e.g. "google/gemini-2.5-flash", "anthropic/claude-sonnet-4.5")
+ *               e.g. "deepseek/deepseek-v4-flash-0731", "google/gemini-3.1-flash-lite")
  *   LM Studio   http://127.0.0.1:1234/v1       (local, no key)
  *   Ollama      http://127.0.0.1:11434/v1      (local, no key)
  *
@@ -21,6 +21,7 @@ export class OpenAICompatibleProvider {
   constructor({
     baseUrl = "https://openrouter.ai/api/v1",
     model,
+    fallbackModels = [],
     apiKey = null,
     requiresKey = null,
     temperature = 0.2,
@@ -32,6 +33,8 @@ export class OpenAICompatibleProvider {
   }) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.model = model;
+    // OpenRouter-only: models tried in order if `model` fails ("models" param).
+    this.fallbackModels = Array.isArray(fallbackModels) ? fallbackModels.filter(Boolean) : [];
     this.apiKey = apiKey;
     // Hosted endpoints need a key; local servers (localhost) do not.
     this.requiresKey = requiresKey ?? !isLocal(this.baseUrl);
@@ -43,6 +46,16 @@ export class OpenAICompatibleProvider {
     this.fetch = fetchImpl;
     // Remember when an endpoint/model rejects json_schema so we stop sending it.
     this.schemaUnsupported = false;
+    // The model that actually answered the last request (a fallback may have).
+    this.lastModel = null;
+  }
+
+  /** Request fields naming the model(s): a priority list on OpenRouter when fallbacks are set. */
+  modelFields() {
+    if (this.fallbackModels.length > 0 && providerLabel(this.baseUrl) === "openrouter") {
+      return { models: [this.model, ...this.fallbackModels.filter((name) => name !== this.model)] };
+    }
+    return { model: this.model };
   }
 
   describe() {
@@ -73,7 +86,7 @@ export class OpenAICompatibleProvider {
     let lastError = null;
     for (const format of formats) {
       const response = await this.post({
-        model: this.model,
+        ...this.modelFields(),
         temperature: this.temperature,
         max_tokens: this.maxTokens,
         messages: format?.type === "json_schema" || !schema
@@ -84,6 +97,7 @@ export class OpenAICompatibleProvider {
       if (response.ok) {
         const payload = await response.json();
         if (payload?.error) throw new LlmError(`LLM error: ${payload.error.message ?? JSON.stringify(payload.error)}`, { code: "request_failed" });
+        this.lastModel = typeof payload?.model === "string" && payload.model ? payload.model : this.model;
         return parseJsonText(payload?.choices?.[0]?.message?.content, "LLM");
       }
       const detail = (await response.text()).slice(0, 300);
@@ -142,6 +156,7 @@ export function createLlmProvider(configuration = {}, env = process.env) {
   return new OpenAICompatibleProvider({
     baseUrl: configuration.base_url ?? "https://openrouter.ai/api/v1",
     model: configuration.model,
+    fallbackModels: configuration.fallback_models,
     apiKey: keyEnv ? env[keyEnv] ?? null : null,
     requiresKey: configuration.requires_key,
     temperature: configuration.temperature,
